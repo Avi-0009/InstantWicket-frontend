@@ -1,18 +1,31 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { BrowserRouter, Routes, Route, NavLink } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import MainLayout from "./layouts/MainLayout";
 import Dashboard from "./pages/Dashboard";
 import AuthPage from "./pages/AuthPage";
-import LiveScoring from "./pages/LiveScoring";
-import SettingsPage from "./pages/SettingsPage";
-import PlayerStatsPage from "./pages/PlayerStatsPage";
-import PlayersListPage from "./pages/PlayerListPage";
-import MatchesListPage from "./pages/MatchesListPage";
-import MatchDetailsPage from "./pages/MatchDetailsPage";
 import ProtectedRoute from "./components/common/ProtectedRoute";
-import NewMatchPage from "./pages/NewMatchPage";
 import { useThemeStore } from "./store/useThemeStore";
+
+/**
+ * The landing screens ship in the main bundle; everything else is split out.
+ * The whole app was previously one ~890 kB chunk, so a visitor opening the
+ * dashboard downloaded Chart.js and every scoring screen before seeing
+ * anything.
+ */
+const LiveScoring = lazy(() => import("./pages/LiveScoring"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const PlayerStatsPage = lazy(() => import("./pages/PlayerStatsPage"));
+const PlayersListPage = lazy(() => import("./pages/PlayerListPage"));
+const MatchesListPage = lazy(() => import("./pages/MatchesListPage"));
+const MatchDetailsPage = lazy(() => import("./pages/MatchDetailsPage"));
+const NewMatchPage = lazy(() => import("./pages/NewMatchPage"));
+
+const RouteFallback = () => (
+  <div className="p-8 text-center text-muted-foreground animate-pulse">
+    Loading...
+  </div>
+);
 
 // Extracted a small fallback component to utilize NavLink instead of Navigate redirect
 const NotFoundFallback = () => (
@@ -65,51 +78,62 @@ const App = () => {
         }}
       />
 
-      <Routes>
-        {/* PUBLIC ROUTES WITH NAVBAR */}
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/players" element={<PlayersListPage />} />
-          <Route path="/player_stats/:id" element={<PlayerStatsPage />} />
-          <Route path="/matches" element={<MatchesListPage />} />
-          <Route path="/match/:id" element={<MatchDetailsPage />} />
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          {/* PUBLIC ROUTES WITH NAVBAR */}
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/players" element={<PlayersListPage />} />
+            <Route path="/player_stats/:id" element={<PlayerStatsPage />} />
+            <Route path="/matches" element={<MatchesListPage />} />
+            <Route path="/match/:id" element={<MatchDetailsPage />} />
 
-          {/* PROTECTED ROUTE WITH NAVBAR (Settings) */}
+            {/* PROTECTED ROUTE WITH NAVBAR (Settings) */}
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+          </Route>
+
+          {/* PUBLIC ROUTE (Auth/Login) */}
+          <Route path="/auth" element={<AuthPage />} />
+
+          {/* PROTECTED ROUTES WITHOUT NAVBAR (Full Screen Actions) */}
           <Route
-            path="/settings"
+            path="/new-match"
             element={
               <ProtectedRoute>
-                <SettingsPage />
+                <NewMatchPage />
               </ProtectedRoute>
             }
           />
-        </Route>
+          <Route
+            path="/match/live"
+            element={
+              <ProtectedRoute>
+                <LiveScoring />
+              </ProtectedRoute>
+            }
+          />
+          {/* Scoring is a privileged action; this route was public while its
+            twin /match/live was protected. */}
+          <Route
+            path="/matches/:matchId/score"
+            element={
+              <ProtectedRoute>
+                <LiveScoring />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* PUBLIC ROUTE (Auth/Login) */}
-        <Route path="/auth" element={<AuthPage />} />
-
-        {/* PROTECTED ROUTES WITHOUT NAVBAR (Full Screen Actions) */}
-        <Route
-          path="/new-match"
-          element={
-            <ProtectedRoute>
-              <NewMatchPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/match/live"
-          element={
-            <ProtectedRoute>
-              <LiveScoring />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/matches/:matchId/score" element={<LiveScoring />} />
-
-        {/* Fallback for unknown routes using NavLink */}
-        <Route path="*" element={<NotFoundFallback />} />
-      </Routes>
+          {/* Fallback for unknown routes using NavLink */}
+          <Route path="*" element={<NotFoundFallback />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 };

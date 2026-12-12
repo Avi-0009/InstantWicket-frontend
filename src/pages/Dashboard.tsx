@@ -13,34 +13,10 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../Api/Auth";
 import LiveMatchCard from "../components/matches/LiveMatchCard";
 import { useQuery } from "@tanstack/react-query";
-
-// STRICT TYPESCRIPT INTERFACES
-interface PlayerStats {
-  name?: string;
-  career_runs?: number;
-  runs_scored?: number;
-  career_wickets?: number;
-  wickets_taken?: number;
-  career_matches?: number;
-  matches_played?: number;
-}
-
-interface Match {
-  id: string;
-  status: string;
-  team_a_name: string;
-  team_b_name: string;
-  team_a_score: number;
-  team_b_score: number;
-  team_a_wickets: number;
-  team_b_wickets: number;
-  team_a_balls: number;
-  team_b_balls: number;
-  overs_limit: number;
-  host_id?: string | number;
-  umpire_id?: string | number;
-  [key: string]: unknown;
-}
+import { useMatches } from "../hooks/useMatchQueries";
+import { usePageVisible } from "../hooks/usePageVisible";
+import { isAuthError } from "../utils/apiError";
+import type { PlayerStats } from "../hooks/usePlayerQueries";
 
 interface StatCardProps {
   icon: React.ReactNode;
@@ -53,66 +29,55 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   // Fetch Actual Player Stats Only if Logged In
+  // Polling stops while the tab is in the background; a phone left on this
+  // screen used to keep hitting the API every few seconds indefinitely.
+  const isVisible = usePageVisible();
+
   const { data: stats, isLoading: isLoadingStats } =
     useQuery<PlayerStats | null>({
       queryKey: ["playerStats", user?.id],
       queryFn: async () => {
         try {
           const res = await api.get(`/player_stats/${user?.id}`);
-          return (res.data?.player_stats ||
-            res.data?.data ||
-            res.data) as PlayerStats;
+          return res.data?.player_stats ?? null;
         } catch (e: unknown) {
-          const error = e as { response?: { status?: number } };
-          // Gracefully handle the error if the user doesn't have stats yet
-          if (error.response?.status === 404) {
-            console.warn("No player stats found for this user yet");
-            return null;
-          }
+          // A brand new account has no stats row yet; that is not an error.
+          if (isAuthError(e)) throw e;
+          const status = (e as { response?: { status?: number } }).response
+            ?.status;
+          if (status === 404) return null;
           throw e;
         }
       },
-      // Only run this query if we have a valid logged in user
       enabled: !!user?.id,
-      // Refetch stats every fifteen seconds in case a match finishes
-      refetchInterval: 15000,
+      refetchInterval: isVisible ? 15000 : false,
     });
 
-  // Fetch Live Matches Global for Everyone
-  const { data: matches = [], isLoading: isFetchingMatches } = useQuery<
-    Match[]
-  >({
-    queryKey: ["globalLiveMatches"],
-    queryFn: async () => {
-      const res = await api.get(`/matches?limit=50`);
-      const rawMatches = res.data.matches || res.data || [];
-
-      // Convert backend created by to frontend host id
-      const formattedMatches = rawMatches.map((m: Record<string, unknown>) => ({
-        ...m,
-        host_id: m.created_by,
-      }));
-
-      // Base Filter Must be ongoing
-      return formattedMatches.filter((m: Match) => m.status === "ongoing");
-    },
-    // Automatically poll the server every five seconds for live scores
-    refetchInterval: 5000,
-  });
+  // Only ongoing matches are shown, so let the API filter rather than
+  // downloading 50 matches and discarding most of them.
+  const { data: matchesResponse, isLoading: isFetchingMatches } = useMatches(
+    1,
+    20,
+    "ongoing",
+  );
+  const matches = matchesResponse?.matches ?? [];
 
   const displayFullName = stats?.name || user?.name || "Player";
 
   // SEPARATE MATCHES LOGIC
   // My Matches Cleanly check against host id and umpire id
   const myMatches = matches.filter(
-    (match) => user && (match.host_id == user.id || match.umpire_id == user.id),
+    (match) =>
+      !!user &&
+      (match.created_by === user.id || match.umpire_id === user.id),
   );
 
   // Global Matches Cleanly exclude using host id
   const globalMatches = matches
     .filter(
       (match) =>
-        !user || (match.host_id != user.id && match.umpire_id != user.id),
+        !user ||
+        (match.created_by !== user.id && match.umpire_id !== user.id),
     )
     .slice(0, 3);
 
@@ -163,7 +128,7 @@ const Dashboard = () => {
               value={
                 isLoadingStats
                   ? "..."
-                  : stats?.career_runs || stats?.runs_scored || 0
+                  : (stats?.career_runs ?? 0)
               }
             />
             <StatCard
@@ -172,7 +137,7 @@ const Dashboard = () => {
               value={
                 isLoadingStats
                   ? "..."
-                  : stats?.career_wickets || stats?.wickets_taken || 0
+                  : (stats?.career_wickets ?? 0)
               }
             />
             <StatCard
@@ -181,7 +146,7 @@ const Dashboard = () => {
               value={
                 isLoadingStats
                   ? "..."
-                  : stats?.career_matches || stats?.matches_played || 0
+                  : (stats?.career_matches ?? 0)
               }
             />
           </div>

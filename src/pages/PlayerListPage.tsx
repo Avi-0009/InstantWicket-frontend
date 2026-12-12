@@ -13,6 +13,34 @@ import {
   useSearchPlayerStats,
 } from "../hooks/usePlayerQueries";
 import { useDebounce } from "../hooks/useDebounce";
+import type { PlayerSearchResult } from "../types/api";
+import type { PlayerStats } from "../hooks/usePlayerQueries";
+
+/**
+ * The list is fed by two endpoints with slightly different shapes: search
+ * returns `player_id`, the full listing returns `id`. This union keeps both
+ * honest instead of erasing the difference with `any`.
+ */
+type ListedPlayer = PlayerStats | PlayerSearchResult;
+
+const playerKey = (player: ListedPlayer): string =>
+  "player_id" in player ? player.player_id : player.id;
+
+const playerRuns = (player: ListedPlayer): number =>
+  player.career_runs ?? 0;
+
+/**
+ * Playing styles only come back from the full listing; the search endpoint
+ * returns a trimmed projection. Falls back to a neutral label so search
+ * results do not render an empty subtitle.
+ */
+const playerStyle = (player: ListedPlayer): string => {
+  if (!("batting_style" in player)) return "Stats";
+  const batting = player.batting_style ?? "";
+  const bowling = player.bowling_style ?? "";
+  if (!batting && !bowling) return "Stats";
+  return bowling ? `${batting} • ${bowling}`.trim() : batting;
+};
 
 const PlayersListPage = () => {
   const navigate = useNavigate();
@@ -34,7 +62,7 @@ const PlayersListPage = () => {
   const isLoading = isSearching ? isLoadingSearch : isLoadingAll;
 
   // Frontend Pagination Logic
-  const safeData = activeData || [];
+  const safeData: ListedPlayer[] = activeData ?? [];
   const totalPages = Math.ceil(safeData.length / itemsPerPage) || 1;
   const currentPlayers = safeData.slice(
     (currentPage - 1) * itemsPerPage,
@@ -46,10 +74,8 @@ const PlayersListPage = () => {
     setCurrentPage(1); // Reset to page 1 on new search
   };
 
-  const handlePlayerClick = (player: any) => {
-    // Search API returns `player_id`, but GetAll returns `id`
-    const targetId = player.player_id || player.id;
-    navigate(`/player_stats/${targetId}`);
+  const handlePlayerClick = (player: ListedPlayer) => {
+    navigate(`/player_stats/${playerKey(player)}`);
   };
 
   return (
@@ -89,11 +115,10 @@ const PlayersListPage = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
-          {currentPlayers.map((player: any, index: number) => {
-            // Using the real name from your updated Go backend!
+          {currentPlayers.map((player, index) => {
             const displayName = player.name || "Unknown Player";
-            const runs = player.career_runs || 0;
-            const uniqueKey = player.player_id || player.id || index;
+            const runs = playerRuns(player);
+            const uniqueKey = playerKey(player) || index;
 
             return (
               <div
@@ -113,9 +138,7 @@ const PlayersListPage = () => {
                   <div>
                     <h3 className="font-bold text-foreground">{displayName}</h3>
                     <p className="text-xs text-muted-foreground capitalize mt-0.5">
-                      {player.batting_style || player.bowling_style
-                        ? `${player.batting_style || ""} ${player.bowling_style ? `• ${player.bowling_style}` : ""}`
-                        : "Stats"}
+                      {playerStyle(player)}
                       <span className="ml-1 text-primary font-bold">
                         | {runs} Runs
                       </span>

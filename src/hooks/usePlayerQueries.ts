@@ -1,5 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../Api/Auth";
+import type {
+  PlayerMatchSummary,
+  PlayerSearchResult,
+} from "../types/api";
 
 export interface PlayerStats {
   id: string;
@@ -19,6 +23,7 @@ export interface PlayerStats {
   career_sixes: number;
   economy: number;
   career_highest_score: number;
+  career_thirties: number;
   career_fifties: number;
   career_hundreds: number;
   career_best_bowling_wickets: number;
@@ -26,26 +31,54 @@ export interface PlayerStats {
   career_mvps: number;
   career_total_points: number;
   career_maiden_overs?: number;
+  career_balls_faced?: number;
+  career_balls_bowled?: number;
+  career_runs_conceded?: number;
+  career_innings_batted?: number;
+  career_innings_bowled?: number;
+  career_not_outs?: number;
+  career_ducks?: number;
+  career_golden_ducks?: number;
+  career_wides?: number;
+  career_no_balls?: number;
 }
 
-// 1. Fetch All Stats - Stripped prefix
 export const fetchAllPlayerStatsApi = async (): Promise<PlayerStats[]> => {
   const response = await api.get("/player_stats");
   return response.data.player_stats || [];
 };
 
-// 2. Search Stats - Stripped prefix
-export const searchPlayerStatsApi = async (query: string) => {
-  const response = await api.get(`/player_stats/search?q=${query}`);
+export const searchPlayerStatsApi = async (
+  query: string,
+): Promise<PlayerSearchResult[]> => {
+  // Encode, or a name containing & or # truncates the query server-side.
+  const response = await api.get("/player_stats/search", {
+    params: { q: query },
+  });
   return response.data.players || [];
 };
 
-// 3. Single Player Stats - Stripped prefix
 export const fetchPlayerStatsByIdApi = async (
   playerId: string,
 ): Promise<PlayerStats> => {
   const response = await api.get(`/player_stats/${playerId}`);
   return response.data.player_stats;
+};
+
+/**
+ * One request for a player's whole match history.
+ *
+ * This used to be done client-side: fetch 50 matches, then fire a scorecard
+ * request per match to find out which ones the player appeared in.
+ */
+export const fetchPlayerMatchesApi = async (
+  playerId: string,
+  limit = 20,
+): Promise<PlayerMatchSummary[]> => {
+  const response = await api.get(`/player_stats/${playerId}/matches`, {
+    params: { limit },
+  });
+  return response.data.matches || [];
 };
 
 export const addGuestApi = async (payload: {
@@ -55,37 +88,38 @@ export const addGuestApi = async (payload: {
   const response = await api.post("/player_stats/guest", payload);
   return response.data;
 };
+
 // --- TANSTACK HOOKS ---
 
-export const useAllPlayerStats = () => {
-  return useQuery({
+export const useAllPlayerStats = () =>
+  useQuery({
     queryKey: ["allPlayerStats"],
     queryFn: fetchAllPlayerStatsApi,
+    staleTime: 60_000,
   });
-};
 
-export const useSearchPlayerStats = (searchQuery: string) => {
-  return useQuery({
+export const useSearchPlayerStats = (searchQuery: string) =>
+  useQuery({
     queryKey: ["searchPlayerStats", searchQuery],
     queryFn: () => searchPlayerStatsApi(searchQuery),
     enabled: searchQuery.length > 0,
+    staleTime: 30_000,
   });
-};
 
-export const usePlayerStats = (playerId: string | undefined) => {
-  return useQuery({
+export const usePlayerStats = (playerId: string | undefined) =>
+  useQuery({
     queryKey: ["playerStats", playerId],
-    queryFn: async () => {
-      if (!playerId) throw new Error("No Player ID provided");
-      return await fetchPlayerStatsByIdApi(playerId);
-    },
+    queryFn: () => fetchPlayerStatsByIdApi(playerId as string),
     enabled: !!playerId,
     retry: false,
   });
-};
 
-export const useAddGuest = () => {
-  return useMutation({
-    mutationFn: addGuestApi,
+export const usePlayerMatches = (playerId: string | undefined, limit = 20) =>
+  useQuery({
+    queryKey: ["playerMatches", playerId, limit],
+    queryFn: () => fetchPlayerMatchesApi(playerId as string, limit),
+    enabled: !!playerId,
+    staleTime: 30_000,
   });
-};
+
+export const useAddGuest = () => useMutation({ mutationFn: addGuestApi });

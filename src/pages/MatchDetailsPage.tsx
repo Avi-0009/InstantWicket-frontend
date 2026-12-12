@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ChevronLeft, Trophy, Share2, Check } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { usePageVisible } from "../hooks/usePageVisible";
 import { api } from "../Api/Auth";
 import { FullScreenEvent } from "../components/scoring/FullScreenEvent";
 import OverTimeline from "../components/scoring/OverTimeline";
@@ -128,14 +129,21 @@ export default function MatchDetailsPage() {
     }
   };
 
+  const isVisible = usePageVisible();
+
   const { data: matchData } = useQuery({
     queryKey: ["match", matchId],
     queryFn: async () => {
       const res = await api.get(`/matches/${matchId}`);
       return res.data.match || res.data;
     },
-    refetchInterval: 5000,
+    refetchInterval: isVisible ? 10000 : false,
   });
+
+  // A finished match is immutable, so stop polling it. These three queries
+  // previously ran forever at 3-5s even on a completed scorecard.
+  const isMatchFinished = matchData?.status === "completed";
+  const livePollInterval = isVisible && !isMatchFinished ? 5000 : false;
 
   const { data: liveStats } = useQuery({
     queryKey: ["liveStats", matchId],
@@ -143,7 +151,7 @@ export default function MatchDetailsPage() {
       const res = await api.get(`/scoring/live/${matchId}`);
       return res.data;
     },
-    refetchInterval: 3000,
+    refetchInterval: livePollInterval,
   });
 
   const { data: scorecardResponse } = useQuery({
@@ -152,7 +160,7 @@ export default function MatchDetailsPage() {
       const res = await api.get(`/scoring/scorecard/${matchId}`);
       return res.data.scorecard || [];
     },
-    refetchInterval: 3000,
+    refetchInterval: livePollInterval,
   });
 
   const scorecard = scorecardResponse || [];

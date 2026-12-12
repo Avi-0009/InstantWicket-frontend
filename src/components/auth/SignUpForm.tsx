@@ -3,6 +3,7 @@ import { Phone, Lock, User, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { z } from "zod";
 import { Register } from "../../Api/Auth";
 import toast from "react-hot-toast";
+import { getApiError } from "../../utils/apiError";
 
 interface SignUpFormProps {
   isSignUp: boolean;
@@ -108,8 +109,8 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
         setIsSignUp(false);
         setRegSuccess("");
       }, 2000);
-    } catch (err: any) {
-      setRegError(err.response?.data?.error || "Registration failed.");
+    } catch (err) {
+      setRegError(getApiError(err, "Registration failed."));
       toast.error("Unable to create account, Registration failed!");
     } finally {
       setIsRegistering(false);

@@ -1,9 +1,14 @@
 import { UserMinus, AlertTriangle, UserX, RotateCcw } from "lucide-react";
 
+/** The extras a scorer can toggle before entering runs. */
+type BallModifier = "WD" | "NB" | "BYE" | "LB";
+
+const MODIFIERS: BallModifier[] = ["WD", "NB", "BYE", "LB"];
+
 interface ScoringPadProps {
   onScore: (runs: number, isWicket?: boolean) => void;
-  modifier: "WD" | "NB" | "BYE" | "LB" | null;
-  setModifier: (mod: "WD" | "NB" | "BYE" | "LB" | null) => void;
+  modifier: BallModifier | null;
+  setModifier: (mod: BallModifier | null) => void;
   isFreeHit: boolean;
   onComplete: () => void;
   onRetire: () => void;
@@ -37,7 +42,7 @@ export default function ScoringPad({
     onScore(0, true);
   };
 
-  const handleModifier = (type: "WD" | "NB" | "BYE" | "LB") => {
+  const handleModifier = (type: BallModifier) => {
     if (isCooldown) return;
     setModifier(modifier === type ? null : type);
   };
@@ -47,10 +52,10 @@ export default function ScoringPad({
       className={`bg-card border border-border rounded-2xl p-4 shadow-sm transition-all duration-200 ${isCooldown ? "opacity-50 pointer-events-none grayscale-20" : ""}`}
     >
       <div className="grid grid-cols-4 gap-2 mb-4">
-        {["WD", "NB", "BYE", "LB"].map((mod) => (
+        {MODIFIERS.map((mod) => (
           <button
             key={mod}
-            onClick={() => handleModifier(mod as any)}
+            onClick={() => handleModifier(mod)}
             className={`flex-1 py-3 rounded-xl font-black text-sm uppercase tracking-widest transition-all ${
               modifier === mod
                 ? "bg-primary text-background shadow-md scale-[0.98]"

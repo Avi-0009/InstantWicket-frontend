@@ -1,59 +1,69 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Calendar, Activity, Inbox, ChevronDown } from "lucide-react";
+import { Activity, Inbox, ChevronDown } from "lucide-react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import PageHeader from "../components/common/PageHeader";
-import { api } from "../Api/Auth";
-import toast from "react-hot-toast";
+import { fetchMatchesApi } from "../hooks/useMatchQueries";
+import { getOvers } from "../utils/helpers";
+import type { Match, MatchStatus } from "../types/api";
+
+const PAGE_SIZE = 10;
+
+/**
+ * Tabs map onto the statuses the API actually stores. An "upcoming" tab used
+ * to be offered here, but no match is ever written with that status, so it
+ * was permanently empty.
+ */
+const TABS: { id: MatchStatus | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "ongoing", label: "Live" },
+  { id: "completed", label: "Completed" },
+  { id: "abandoned", label: "Abandoned" },
+];
+
+const describeMatch = (match: Match): string => {
+  if (match.status === "completed") {
+    if (!match.winner_team_id) return "Match Tied / Drawn";
+    const winnerName =
+      match.winner_team_id === match.team_a_id
+        ? match.team_a_name
+        : match.team_b_name;
+    return "\u{1F3C6} " + winnerName + " won the match";
+  }
+
+  if (!match.toss_winner_team_id) return "Toss not decided";
+  const tossWinnerName =
+    match.toss_winner_team_id === match.team_a_id
+      ? match.team_a_name
+      : match.team_b_name;
+  return "Toss won by " + tossWinnerName;
+};
 
 const MatchesListPage = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeTab, setActiveTab] = useState<MatchStatus | "all">("all");
 
-  // PAGINATION & DATA STATES
-  const [matches, setMatches] = useState<any[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [isFetchingPage, setIsFetchingPage] = useState(false);
-  const [isLoadingInitial, setIsLoadingInitial] = useState(true);
-  const [isError, setIsError] = useState(false);
+  // Filtering happens server-side now. The old version filtered whichever
+  // pages had already been loaded, so "Completed" only ever showed completed
+  // matches that happened to fall in the first page or two.
+  const {
+    data,
+    isLoading: isLoadingInitial,
+    isError,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["matchesList", activeTab],
+    queryFn: ({ pageParam }) =>
+      fetchMatchesApi(pageParam, PAGE_SIZE, activeTab),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.has_more ? allPages.length + 1 : undefined,
+  });
 
-  // FETCH MATCHES WITH PAGINATION APPEND LOGIC
-  useEffect(() => {
-    const fetchMatches = async () => {
-      if (page === 1) setIsLoadingInitial(true);
-      else setIsFetchingPage(true);
-      setIsError(false);
-
-      try {
-        const res = await api.get(`/matches?page=${page}&limit=10`);
-        const newMatches = res.data.matches || res.data || [];
-
-        if (newMatches.length < 10) {
-          setHasMore(false);
-        } else {
-          setHasMore(true);
-        }
-
-        setMatches((prev) =>
-          page === 1 ? newMatches : [...prev, ...newMatches],
-        );
-      } catch (error) {
-        console.error("Failed to fetch matches:", error);
-        setIsError(true);
-        toast.error("Failed to load matches!");
-      } finally {
-        setIsLoadingInitial(false);
-        setIsFetchingPage(false);
-      }
-    };
-
-    fetchMatches();
-  }, [page]);
-
-  const filteredMatches =
-    activeTab === "all"
-      ? matches
-      : matches.filter((m: any) => m.status === activeTab);
+  const filteredMatches: Match[] =
+    data?.pages.flatMap((page) => page.matches) ?? [];
 
   return (
     <main className="p-4 md:p-6 max-w-4xl mx-auto w-full pb-24 bg-background min-h-screen transition-colors duration-200">
@@ -61,17 +71,17 @@ const MatchesListPage = () => {
 
       {/* Filter Tabs */}
       <div className="bg-card border border-border p-1 rounded-xl flex gap-1 mb-6 overflow-x-auto no-scrollbar shadow-sm transition-colors">
-        {["all", "ongoing", "upcoming", "completed"].map((tab) => (
+        {TABS.map((tab) => (
           <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
             className={`flex-1 py-2.5 px-4 rounded-lg text-sm font-bold capitalize transition-all whitespace-nowrap ${
-              activeTab === tab
+              activeTab === tab.id
                 ? "bg-border text-primary shadow-sm border border-border"
                 : "text-muted-foreground hover:bg-card-hover hover:text-foreground"
             }`}
           >
-            {tab === "ongoing" ? "Live" : tab}
+            {tab.label}
           </button>
         ))}
       </div>
@@ -122,34 +132,10 @@ const MatchesListPage = () => {
         /* Real Matches List */
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-            {filteredMatches.map((match: any) => {
-              // --- DYNAMIC DATA CALCULATIONS ---
+            {filteredMatches.map((match) => {
               const isCompleted = match.status === "completed";
               const isOngoing = match.status === "ongoing";
-
-              const formatOvers = (balls: number) => {
-                return `${Math.floor((balls || 0) / 6)}.${(balls || 0) % 6}`;
-              };
-
-              let resultText = "";
-              if (isCompleted) {
-                if (match.winner_team_id) {
-                  resultText =
-                    match.winner_team_id === match.team_a_id
-                      ? `🏆 ${match.team_a_name} won the match`
-                      : `🏆 ${match.team_b_name} won the match`;
-                } else {
-                  resultText = "Match Tied / Drawn";
-                }
-              } else {
-                const tossWinnerName =
-                  match.toss_winner_team_id === match.team_a_id
-                    ? match.team_a_name
-                    : match.team_b_name;
-                resultText = match.toss_winner_team_id
-                  ? `Toss won by ${tossWinnerName}`
-                  : "Toss not decided";
-              }
+              const resultText = describeMatch(match);
 
               return (
                 <div
@@ -167,11 +153,6 @@ const MatchesListPage = () => {
                       <div className="bg-destructive/15 text-destructive px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border border-destructive/20">
                         <span className="w-1.5 h-1.5 rounded-full bg-destructive animate-pulse"></span>{" "}
                         LIVE
-                      </div>
-                    )}
-                    {(match.status === "upcoming" || !match.status) && (
-                      <div className="bg-primary/15 text-primary px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border border-primary/20">
-                        <Calendar className="w-3 h-3" /> UPCOMING
                       </div>
                     )}
                     {isCompleted && (
@@ -193,13 +174,13 @@ const MatchesListPage = () => {
                       </span>
                       <div className="text-right flex items-baseline gap-1.5">
                         <span className="text-lg font-bold text-foreground">
-                          {match.team_a_score || 0}
+                          {match.team_a_score ?? 0}
                           <span className="text-sm text-muted-foreground font-medium">
-                            /{match.team_a_wickets || 0}
+                            /{match.team_a_wickets ?? 0}
                           </span>
                         </span>
                         <span className="text-xs text-muted-foreground font-medium">
-                          ({formatOvers(match.team_a_balls)} ov)
+                          ({getOvers(match.team_a_balls ?? 0)} ov)
                         </span>
                       </div>
                     </div>
@@ -214,13 +195,13 @@ const MatchesListPage = () => {
                       </span>
                       <div className="text-right flex items-baseline gap-1.5">
                         <span className="text-lg font-bold text-foreground">
-                          {match.team_b_score || 0}
+                          {match.team_b_score ?? 0}
                           <span className="text-sm text-muted-foreground font-medium">
-                            /{match.team_b_wickets || 0}
+                            /{match.team_b_wickets ?? 0}
                           </span>
                         </span>
                         <span className="text-xs text-muted-foreground font-medium">
-                          ({formatOvers(match.team_b_balls)} ov)
+                          ({getOvers(match.team_b_balls ?? 0)} ov)
                         </span>
                       </div>
                     </div>
@@ -249,15 +230,15 @@ const MatchesListPage = () => {
           </div>
 
           {/* PAGINATION: MANUAL LOAD MORE BUTTON */}
-          {hasMore && filteredMatches.length > 0 && activeTab === "all" && (
+          {hasNextPage && (
             <div className="flex justify-center mt-4 mb-12">
               <button
-                onClick={() => setPage((prev) => prev + 1)}
-                disabled={isFetchingPage}
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
                 className="flex items-center gap-2 px-6 py-3 bg-card border border-border rounded-full text-foreground hover:bg-card-hover hover:border-primary/50 transition-all font-semibold text-sm shadow-sm disabled:opacity-50"
               >
-                {isFetchingPage ? "Loading..." : "Load More Matches"}
-                {!isFetchingPage && <ChevronDown className="w-4 h-4" />}
+                {isFetchingNextPage ? "Loading..." : "Load More Matches"}
+                {!isFetchingNextPage && <ChevronDown className="w-4 h-4" />}
               </button>
             </div>
           )}

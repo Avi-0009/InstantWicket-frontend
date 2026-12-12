@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { PlayerStats } from "../../hooks/usePlayerQueries";
 import {
   Chart as ChartJS,
   RadialLinearScale,
@@ -25,7 +26,7 @@ ChartJS.register(
 ChartJS.defaults.color = "#9FB7B2";
 
 interface Props {
-  stats: any; // Receives the player stats object
+  stats: PlayerStats | null | undefined;
 }
 
 const PlayerAnalytics = ({ stats }: Props) => {
@@ -35,7 +36,7 @@ const PlayerAnalytics = ({ stats }: Props) => {
     // --- RUN COMPOSITION (Polar Chart) ---
     const fours = stats.career_fours || 0;
     const sixes = stats.career_sixes || 0;
-    const totalRuns = stats.career_runs || stats.runs_scored || 0;
+    const totalRuns = stats.career_runs ?? 0;
 
     const boundaryRunsFours = fours * 4;
     const boundaryRunsSixes = sixes * 6;
@@ -45,7 +46,7 @@ const PlayerAnalytics = ({ stats }: Props) => {
     );
 
     // --- PLAYER SKILL ATTRIBUTES (Radar Chart 0-100 Scale) ---
-    const matches = stats.career_matches || stats.matches_played || 1;
+    const matches = stats.career_matches || 1;
     const strikeRate = stats.strike_rate || 0;
     const economy = stats.economy || 10;
     const wickets = stats.career_wickets || 0;
@@ -81,11 +82,7 @@ const PlayerAnalytics = ({ stats }: Props) => {
   }, [stats]);
 
   // Don't show charts if they haven't played a match yet
-  if (
-    !analytics ||
-    (stats?.career_matches === 0 && stats?.matches_played === 0)
-  )
-    return null;
+  if (!analytics || !stats?.career_matches) return null;
 
   // --- RADAR CHART CONFIG ---
   const radarData = {

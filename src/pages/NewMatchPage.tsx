@@ -12,6 +12,23 @@ import {
 } from "lucide-react";
 
 import { useSearchPlayerStats, useAddGuest } from "../hooks/usePlayerQueries";
+import toast from "react-hot-toast";
+import { getApiError } from "../utils/apiError";
+import type { PlayerSearchResult } from "../types/api";
+
+/** A player slotted into a squad, however they were sourced. */
+interface SelectedPlayer {
+  id: string;
+  name: string;
+  user_id?: string;
+}
+
+interface PlayerSearchInputProps {
+  placeholder: string;
+  value?: SelectedPlayer | null;
+  onSelect: (player: SelectedPlayer) => void;
+  excludeIds?: string[];
+}
 import { useDebounce } from "../hooks/useDebounce";
 import { useCreateMatch } from "../hooks/useMatchMutations";
 import { useAuthStore } from "../store/useAuthStore";
@@ -24,7 +41,7 @@ const PlayerSearchInput = ({
   value,
   onSelect,
   excludeIds = [],
-}: any) => {
+}: PlayerSearchInputProps) => {
   const [query, setQuery] = useState(value?.name || "");
   const debounced = useDebounce(query, 300);
   const { data, isPending } = useSearchPlayerStats(debounced);
@@ -62,7 +79,9 @@ const PlayerSearchInput = ({
       setOpen(false);
       setNewPhone("");
     } catch (err) {
-      alert("Failed to add player");
+      // alert() blocks the whole tab; the app already has toasts everywhere
+      // else.
+      toast.error(getApiError(err, "Failed to add player"));
     }
   };
 
@@ -90,7 +109,7 @@ const PlayerSearchInput = ({
               {/* SCROLLABLE RESULTS */}
               {data && data.length > 0 && (
                 <div className="max-h-33.75 overflow-y-auto no-scrollbar">
-                  {data.map((p: any) => (
+                  {data.map((p: PlayerSearchResult) => (
                     <div
                       key={p.player_id}
                       onMouseDown={() => {
@@ -231,20 +250,25 @@ const NewMatchPage = () => {
     }, 1500);
   };
 
-  const allSelectedIds = [
+  // filter(Boolean) does not narrow away undefined in TypeScript, hence the
+  // explicit predicate.
+  const allSelectedIds: string[] = [
     hostId,
     umpire1?.id,
     commonPlayer?.id,
     ...teamAPlayers.map((p) => p.id),
     ...teamBPlayers.map((p) => p.id),
-  ].filter(Boolean);
+  ].filter((id): id is string => Boolean(id));
 
   const maxRegularPlayers = allowCommon ? 10 : 11;
   const minRequiredPlayers = allowCommon ? 2 : 3; // 🔥 MIN PLAYERS LOGIC
 
-  const addPlayerToTeam = (player: any, team: "A" | "B") => {
-    const formattedPlayer = {
-      id: player.player_id || player.id,
+  const addPlayerToTeam = (
+    player: PlayerSearchResult | SelectedPlayer,
+    team: "A" | "B",
+  ) => {
+    const formattedPlayer: SelectedPlayer = {
+      id: "player_id" in player ? player.player_id : player.id,
       name: player.name,
       user_id: player.user_id,
     };
@@ -329,13 +353,8 @@ const NewMatchPage = () => {
 
       const finalMatchId = response.match?.id || response.match_id;
       navigate(`/matches/${finalMatchId}/score`);
-    } catch (error: any) {
-      console.error("Failed to create match:", error);
-      if (error.response) {
-        alert(
-          `Server Error: ${error.response.data.error || JSON.stringify(error.response.data)}`,
-        );
-      }
+    } catch (error) {
+      toast.error(getApiError(error, "Failed to create match"));
     }
   };
 
@@ -557,7 +576,7 @@ const NewMatchPage = () => {
               {/* SCROLLABLE RESULTS */}
               {searchResults && searchResults.length > 0 && (
                 <div className="max-h-55 overflow-y-auto no-scrollbar">
-                  {searchResults.map((player: any) => {
+                  {searchResults.map((player: PlayerSearchResult) => {
                     const isBlocked = allSelectedIds.includes(player.player_id);
 
                     return (
@@ -655,7 +674,9 @@ const NewMatchPage = () => {
                             setNewPlayerName("");
                             setNewPlayerPhone("");
                           } catch (err) {
-                            alert("Failed to add guest player.");
+                            toast.error(
+                              getApiError(err, "Failed to add guest player."),
+                            );
                           }
                         }}
                         className="bg-primary text-background px-4 rounded-md font-bold text-sm disabled:opacity-50 whitespace-nowrap"

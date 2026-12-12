@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,9 +13,47 @@ import {
   Loader2,
 } from "lucide-react";
 import PageHeader from "../components/common/PageHeader";
-import { usePlayerStats } from "../hooks/usePlayerQueries";
-import { api } from "../Api/Auth";
+import { usePlayerMatches, usePlayerStats } from "../hooks/usePlayerQueries";
 import PlayerAnalytics from "../components/scoring/PlayerAnalytics";
+import type { PlayerMatchSummary } from "../types/api";
+
+/** Win/loss badge from the player's own team's point of view. */
+const describeResult = (
+  match: PlayerMatchSummary,
+): { label: string; className: string } => {
+  if (match.status !== "completed") {
+    return { label: "Live", className: "bg-warning/20 text-warning" };
+  }
+  if (!match.winner_team_id) {
+    return {
+      label: "Draw",
+      className: "bg-muted-foreground/20 text-muted-foreground",
+    };
+  }
+  const didWin = match.winner_team_id === match.team_id;
+  return {
+    label: didWin ? "Won" : "Lost",
+    className: didWin
+      ? "bg-primary/20 text-primary"
+      : "bg-destructive/20 text-destructive",
+  };
+};
+
+/** Runs cell: DNB for a finished match they never batted in, * for not out. */
+const describeRuns = (match: PlayerMatchSummary): string => {
+  if (!match.has_batted) {
+    return match.status === "completed" ? "DNB" : "-";
+  }
+  return match.is_out ? `${match.runs_scored}` : `${match.runs_scored}*`;
+};
+
+interface StatCardProps {
+  title: string;
+  value: React.ReactNode;
+  icon: React.ComponentType<{ className?: string }>;
+  subtitle?: string;
+  highlight?: boolean;
+}
 
 const StatCard = ({
   title,
@@ -23,7 +61,7 @@ const StatCard = ({
   icon: Icon,
   subtitle,
   highlight = false,
-}: any) => (
+}: StatCardProps) => (
   <motion.div
     whileHover={{ y: -2 }}
     className={`p-5 rounded-xl border ${highlight ? "bg-primary/10 border-primary/30" : "bg-card border-border"} shadow-lg flex flex-col justify-between`}
@@ -53,22 +91,6 @@ const PlayerStatsPage = () => {
   const { id } = useParams<{ id: string }>();
   const [activeTab, setActiveTab] = useState("overview");
 
-  // const [isLoadingMatchStats, setIsLoadingMatchStats] = useState(false);
-  // Real Matches State
-  const [recentMatches, setRecentMatches] = useState<any[]>([]);
-  const [isFetchingMatches, setIsFetchingMatches] = useState(true);
-
-  // Stats for the currently visible matches in the table
-  const [matchPlayerStats, setMatchPlayerStats] = useState<
-    Record<
-      string,
-      { runs: number | string; wickets: number | string; isMvp?: boolean }
-    >
-  >({});
-
-  // MVP Calculation State
-  const [calculatedMvps, setCalculatedMvps] = useState<number | null>(null);
-
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
@@ -76,122 +98,22 @@ const PlayerStatsPage = () => {
   // Fetch Player Profile Stats
   const { data: stats, isLoading, isError, error } = usePlayerStats(id);
 
-  useEffect(() => {
-    // 🛡️ THE FIX: The URL 'id' might be a user.id, but scorecards use player_id.
-    // Once usePlayerStats finishes loading, stats.id holds the TRUE player_id!
-    const resolvedPlayerId = stats?.id || id;
+  // The URL id may be a user id while scorecards key off player_id; the
+  // profile response resolves the true one.
+  const resolvedPlayerId = stats?.id || id;
 
-    const fetchAndProcessMatches = async () => {
-      if (!resolvedPlayerId) return;
-      setIsFetchingMatches(true);
+  // One request for the whole match history. This previously fetched 50
+  // matches and then fired a scorecard request per match in parallel, just to
+  // discover which ones this player appeared in.
+  const { data: recentMatches = [], isLoading: isFetchingMatches } =
+    usePlayerMatches(resolvedPlayerId);
 
-      try {
-        // 1. Get raw matches
-        const res = await api.get(`/matches?limit=50`);
-        const rawMatches = res.data?.matches || res.data || [];
-
-        const actuallyPlayedMatches: any[] = [];
-        const statsMap: Record<string, any> = {};
-        let mvpCount = 0;
-
-        // 2. Check scorecards to verify if the player actually played
-        await Promise.all(
-          rawMatches.map(async (match: any) => {
-            try {
-              const scoreRes = await api.get(`/scoring/scorecard/${match.id}`);
-              const scorecard = scoreRes.data?.scorecard || [];
-
-              // 🛡️ MATCH CHECK: Check against both the resolved Player ID and URL ID just to be safe
-              const myStats = scorecard.find(
-                (s: any) =>
-                  String(s.player_id) === String(resolvedPlayerId) ||
-                  String(s.player_id) === String(id),
-              );
-
-              if (myStats) {
-                actuallyPlayedMatches.push(match);
-
-                // 🏆 PROPER SINGLE MVP CALCULATION
-                let bestPlayerId = null;
-                let maxMatchPoints = -1;
-
-                scorecard.forEach((s: any) => {
-                  // Calculate fantasy-style points: 1 pt per run, 20 per wicket, 10 per catch
-                  const runs = s.runs_scored || 0;
-                  const wickets = s.wickets_taken || 0;
-                  const catches = s.catches || 0;
-
-                  const playerPoints = runs + wickets * 20 + catches * 10;
-
-                  // Strict check: Only one player can hold the "bestPlayerId"
-                  // In case of an exact points tie, the first one evaluated keeps it
-                  // (You can also add a tie-breaker here if you want)
-                  if (playerPoints > maxMatchPoints) {
-                    maxMatchPoints = playerPoints;
-                    bestPlayerId = s.player_id;
-                  }
-                });
-
-                // Check if the current player we are looking at IS the single best player
-                const isMvp =
-                  String(myStats.player_id) === String(bestPlayerId) &&
-                  maxMatchPoints > 0;
-
-                if (isMvp && match.status === "completed") {
-                  mvpCount++;
-                }
-
-                // 🏏 RESTORED DNB / NOT OUT LOGIC
-                const hasBatted =
-                  myStats.balls_played > 0 ||
-                  myStats.runs_scored > 0 ||
-                  !!myStats.dismissal_type;
-                let runsDisplay: string | number = "-";
-
-                if (!hasBatted && match.status === "completed") {
-                  runsDisplay = "DNB";
-                } else if (!hasBatted && match.status !== "completed") {
-                  runsDisplay = "-";
-                } else {
-                  runsDisplay = myStats.runs_scored || 0;
-                  if (myStats.is_not_out) runsDisplay = `${runsDisplay}*`;
-                }
-
-                // Save their specific stats for the table
-                statsMap[match.id] = {
-                  runs: runsDisplay,
-                  wickets: myStats.wickets_taken ?? "-",
-                  isMvp: isMvp,
-                };
-              }
-            } catch {
-              // Ignore matches where scorecard fails to load
-            }
-          }),
-        );
-
-        // 3. Sort by newest first
-        const sorted = actuallyPlayedMatches.sort(
-          (a: any, b: any) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-        );
-
-        // 4. Update all state at once
-        setRecentMatches(sorted.slice(0, 20));
-        setMatchPlayerStats(statsMap);
-        setCalculatedMvps(mvpCount);
-      } catch (err) {
-        console.error("Failed to fetch recent matches:", err);
-      } finally {
-        setIsFetchingMatches(false);
-      }
-    };
-
-    // Wait until `usePlayerStats` is done loading so `stats?.id` is available
-    if (!isLoading) {
-      fetchAndProcessMatches();
-    }
-  }, [id, stats?.id, isLoading]);
+  // MVPs are awarded per completed match by the API's points calculation.
+  const calculatedMvps = useMemo(
+    () =>
+      recentMatches.filter((m) => m.is_mvp && m.status === "completed").length,
+    [recentMatches],
+  );
 
   // Pagination Logic calculated from actual matches
   const totalPages = Math.ceil(recentMatches.length / itemsPerPage);
@@ -278,7 +200,7 @@ const PlayerStatsPage = () => {
                   MVP Awards
                 </p>
                 <p className="text-2xl font-black text-warning flex items-center justify-center md:justify-end gap-1.5">
-                  {calculatedMvps === null ? (
+                  {isFetchingMatches ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
                   ) : (
                     calculatedMvps
@@ -388,7 +310,7 @@ const PlayerStatsPage = () => {
                 />
                 <StatCard
                   title="Maidens"
-                  value={(stats as any).career_maiden_overs || 0}
+                  value={stats.career_maiden_overs ?? 0}
                   icon={Shield}
                 />
               </div>
@@ -468,69 +390,34 @@ const PlayerStatsPage = () => {
                   </tr>
                 ) : (
                   currentMatches.map((match) => {
-                    const matchDate = new Date(
-                      match.created_at,
-                    ).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    });
+                    const matchDate = match.created_at
+                      ? new Date(match.created_at).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : "-";
 
-                    // Team Identification
-                    let myTeam = match.team_a_name;
-                    let oppTeam = match.team_b_name;
-                    let myTeamId = match.team_a_id;
+                    // The API tells us which side the player turned out for,
+                    // so no more inferring it from the squad lists.
+                    const playedForTeamA = match.team_id === match.team_a_id;
+                    const myTeam = playedForTeamA
+                      ? match.team_a_name
+                      : match.team_b_name;
+                    const oppTeam = playedForTeamA
+                      ? match.team_b_name
+                      : match.team_a_name;
 
-                    const resolvedPlayerId = stats?.id || id;
-
-                    if (
-                      (match.team_b_players &&
-                        match.team_b_players.some(
-                          (p: any) =>
-                            String(p.id) === String(resolvedPlayerId) ||
-                            String(p.id) === String(id),
-                        )) ||
-                      String(match.player_team_id) === String(match.team_b_id)
-                    ) {
-                      myTeam = match.team_b_name;
-                      oppTeam = match.team_a_name;
-                      myTeamId = match.team_b_id;
-                    }
-
-                    // Result Badge Logic
-                    let resultBadge = "Live";
-                    let badgeClass = "bg-warning/20 text-warning";
-
-                    if (match.status === "completed") {
-                      if (match.winner_team_id) {
-                        const didWin = match.winner_team_id === myTeamId;
-                        resultBadge = didWin ? "Won" : "Lost";
-                        badgeClass = didWin
-                          ? "bg-primary/20 text-primary"
-                          : "bg-destructive/20 text-destructive";
-                      } else {
-                        resultBadge = "Draw";
-                        badgeClass =
-                          "bg-muted-foretext-muted-foreground/20 text-muted-foreground";
-                      }
-                    }
-
-                    const pStats = matchPlayerStats[match.id];
-                    const runsScored = pStats
-                      ? pStats.runs
-                      : isFetchingMatches
-                        ? "..."
-                        : "-";
-
-                    const wicketsTaken = pStats
-                      ? pStats.wickets
-                      : isFetchingMatches
-                        ? "..."
-                        : "-";
+                    const { label: resultBadge, className: badgeClass } =
+                      describeResult(match);
+                    const runsScored = describeRuns(match);
+                    const wicketsTaken = match.balls_bowled
+                      ? match.wickets_taken
+                      : "-";
 
                     return (
                       <tr
-                        key={match.id}
+                        key={match.match_id}
                         className="border-b border-border/50 hover:bg-card-hover transition-colors relative"
                       >
                         <td className="p-4 text-foreground whitespace-nowrap text-xs">

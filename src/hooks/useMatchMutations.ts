@@ -47,8 +47,9 @@ export const useCreateMatch = () => {
       return response.data;
     },
     onSuccess: () => {
+      // Both list variants are keyed differently; invalidate each.
       queryClient.invalidateQueries({ queryKey: ["matches"] });
-      console.log("Match created successfully");
+      queryClient.invalidateQueries({ queryKey: ["matchesList"] });
     },
   });
 };

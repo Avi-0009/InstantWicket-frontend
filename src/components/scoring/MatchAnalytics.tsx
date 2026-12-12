@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { Match, ScorecardEntry } from "../../types/api";
 import {
   Chart as ChartJS,
   RadialLinearScale,
@@ -29,8 +30,8 @@ ChartJS.register(
 ChartJS.defaults.color = "#9FB7B2";
 
 interface MatchAnalyticsProps {
-  matchData: any;
-  scorecard: any[];
+  matchData: Match;
+  scorecard: ScorecardEntry[];
 }
 
 const MatchAnalytics = ({ matchData, scorecard }: MatchAnalyticsProps) => {
@@ -38,8 +39,8 @@ const MatchAnalytics = ({ matchData, scorecard }: MatchAnalyticsProps) => {
   const analytics = useMemo(() => {
     if (!matchData || !scorecard) return null;
 
-    const teamAPlayers = matchData.team_a_players?.map((p: any) => p.id) || [];
-    const teamBPlayers = matchData.team_b_players?.map((p: any) => p.id) || [];
+    const teamAPlayers = matchData.team_a_players?.map((p) => p.id) || [];
+    const teamBPlayers = matchData.team_b_players?.map((p) => p.id) || [];
 
     let aFours = 0,
       aSixes = 0;
@@ -50,7 +51,7 @@ const MatchAnalytics = ({ matchData, scorecard }: MatchAnalyticsProps) => {
     let aExtrasReceived = 0;
     let bExtrasReceived = 0;
 
-    scorecard.forEach((s: any) => {
+    scorecard.forEach((s) => {
       if (teamAPlayers.includes(s.player_id)) {
         aFours += s.fours || 0;
         aSixes += s.sixes || 0;

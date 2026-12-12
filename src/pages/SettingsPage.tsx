@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/useAuthStore";
 import { useThemeStore } from "../store/useThemeStore";
@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { getApiError } from "../utils/apiError";
 
 const SettingsSection = ({
   title,
@@ -50,14 +51,16 @@ const SettingsPage = () => {
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
-    batting_style: "Right Hand Bat",
+    batting_style: "Right Handed",
     bowling_style: "Right Arm Medium",
   });
 
   // Dropdown options for playing styles
   const battingOptions = [
-    { id: "Right Hand Bat", name: "Right Hand Bat" },
-    { id: "Left Hand Bat", name: "Left Hand Bat" },
+    // These must match the values the API stores, or the dropdown renders its
+    // placeholder for every account and silently rewrites the style on save.
+    { id: "Right Handed", name: "Right Handed" },
+    { id: "Left Handed", name: "Left Handed" },
   ];
 
   const bowlingOptions = [
@@ -72,17 +75,21 @@ const SettingsPage = () => {
     { id: "Left Arm Chinaman", name: "Left Arm Chinaman" },
   ];
 
-  // Sync form data once playerStats are loaded
-  useEffect(() => {
-    if (user || playerStats) {
-      setFormData({
-        name: playerStats?.name || user?.name || "",
-        phone: playerStats?.phone_no || user?.phone_no || user?.phone || "",
-        batting_style: playerStats?.batting_style || "Right Hand Bat",
-        bowling_style: playerStats?.bowling_style || "Right Arm Medium",
-      });
-    }
-  }, [playerStats, user]);
+  /**
+   * Seeds the form from the latest profile data and opens the modal.
+   *
+   * This used to run in an effect keyed on [playerStats, user], which meant a
+   * background refetch could overwrite whatever the user was typing.
+   */
+  const openEditModal = () => {
+    setFormData({
+      name: playerStats?.name || user?.name || "",
+      phone: playerStats?.phone_no || user?.phone_no || user?.phone || "",
+      batting_style: playerStats?.batting_style || "Right Handed",
+      bowling_style: playerStats?.bowling_style || "Right Arm Medium",
+    });
+    setIsEditModalOpen(true);
+  };
 
   const handleLogout = async () => {
     try {
@@ -101,26 +108,31 @@ const SettingsPage = () => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      // 1. Only send the fields we want to update
-      await api.put("/auth/profile", formData);
+      // The API field is phone_no. Sending `phone` meant the backend saw an
+      // empty phone_no and its COALESCE(NULLIF(...)) quietly kept the old
+      // value, so phone edits appeared to save but never did.
+      await api.put("/auth/profile", {
+        name: formData.name,
+        phone_no: formData.phone,
+        batting_style: formData.batting_style,
+        bowling_style: formData.bowling_style,
+      });
 
-      // 2. Merge existing user data with the NEW changes
-      const updatedUser = {
-        ...user,
-        ...formData,
-        phone_no: formData.phone, // Ensure the store uses the correct field name
-      };
-
-      // 3. Update the global store
-      if (setUser && user) {
-        setUser(updatedUser as any);
+      if (user) {
+        setUser({
+          ...user,
+          name: formData.name,
+          phone_no: formData.phone,
+          batting_style: formData.batting_style,
+          bowling_style: formData.bowling_style,
+        });
       }
 
       await refetch();
       toast.success("Profile updated!");
       setIsEditModalOpen(false);
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || "Failed to update profile");
+    } catch (error) {
+      toast.error(getApiError(error, "Failed to update profile"));
     } finally {
       setIsSubmitting(false);
     }
@@ -150,7 +162,7 @@ const SettingsPage = () => {
         <div className="relative z-10">
           {/* Edit Button */}
           <button
-            onClick={() => setIsEditModalOpen(true)}
+            onClick={openEditModal}
             className="absolute top-0 right-0 p-2.5 bg-primary/10 text-primary rounded-full hover:bg-primary/20 transition-colors shadow-sm"
             title="Edit Profile"
           >
@@ -257,7 +269,7 @@ const SettingsPage = () => {
         <SettingsMenuItem
           icon={User}
           label="Personal Information"
-          onClick={() => setIsEditModalOpen(true)}
+          onClick={openEditModal}
         />
       </SettingsSection> */}
 

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { useAuthStore } from "../../store/useAuthStore";
 import { Login, ResetPassword } from "../../Api/Auth";
 import toast from "react-hot-toast";
+import { getApiError } from "../../utils/apiError";
 
 interface LoginFormProps {
   isSignUp: boolean;
@@ -107,8 +108,8 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
       );
       toast.success("Logged in successfully!");
       navigate("/");
-    } catch (err: any) {
-      setLoginError(err.response?.data?.error || "Invalid credentials.");
+    } catch (err) {
+      setLoginError(getApiError(err, "Invalid credentials."));
       toast.error("Failed to login, Please try again!");
     } finally {
       setIsLoggingIn(false);
@@ -157,10 +158,8 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
           setForgotSuccess("");
           setShowNewPassword(false);
         }, 2000);
-      } catch (err: any) {
-        setForgotError(
-          err.response?.data?.error || "Failed to reset password.",
-        );
+      } catch (err) {
+        setForgotError(getApiError(err, "Failed to reset password."));
         toast.error("Try again!");
       } finally {
         setIsResetting(false);

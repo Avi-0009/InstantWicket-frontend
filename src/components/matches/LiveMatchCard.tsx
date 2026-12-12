@@ -1,9 +1,11 @@
 import { Play, Trophy, ChevronRight, User, ShieldAlert } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore"; // 👈 Adjust path if needed!
+import type { Match } from "../../types/api";
+import { getOvers } from "../../utils/helpers";
 
 interface LiveMatchCardProps {
-  match: any;
+  match: Match;
 }
 
 const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
@@ -17,11 +19,10 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
   const isAuthorizedToScore =
     user && (match.created_by === user.id || match.umpire_id === user.id);
 
-  const formatOvers = (balls: number) => {
-    const overs = Math.floor((balls || 0) / 6);
-    const remainingBalls = (balls || 0) % 6;
-    return `${overs}.${remainingBalls}`;
-  };
+  // target/score are null before the chase begins, so normalise once here
+  // rather than defaulting at each of the six use sites.
+  const target = match.target ?? 0;
+  const ballsRemaining = match.overs_limit * 6 - (match.legal_balls ?? 0);
 
   // Determine Match Winner Text
   let resultText = "";
@@ -89,7 +90,7 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
             </span>
           </div>
           <div className="text-xs text-muted-foreground mt-0.5">
-            ({formatOvers(match.team_a_balls)})
+            ({getOvers(match.team_a_balls ?? 0)})
           </div>
         </div>
 
@@ -112,7 +113,7 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
             </span>
           </div>
           <div className="text-xs text-muted-foreground mt-0.5">
-            ({formatOvers(match.team_b_balls)})
+            ({getOvers(match.team_b_balls ?? 0)})
           </div>
         </div>
       </div>
@@ -125,14 +126,14 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
       </div>
 
       {/* Target Chase Progress Bar (2nd Innings Only) */}
-      {isOngoing && match.target > 0 && (
+      {isOngoing && target > 0 && (
         <div className="mb-3 bg-card hover:bg-card-hover border border-border/70 rounded-xl p-3 shadow-sm text-left">
           <div className="flex justify-between items-center mb-2 text-xs">
             <span className="text-muted-foreground font-medium">
-              Target: {match.target}
+              Target: {target}
             </span>
             <span className="text-primary font-bold">
-              Need {Math.max(0, match.target - (match.score || 0))} runs
+              Need {Math.max(0, target - (match.score ?? 0))} runs
             </span>
           </div>
 
@@ -140,7 +141,7 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
             <div
               className="h-full bg-primary transition-all duration-500 ease-in-out rounded-full"
               style={{
-                width: `${Math.min(100, Math.max(0, ((match.score || 0) / match.target) * 100))}%`,
+                width: `${Math.min(100, Math.max(0, ((match.score ?? 0) / target) * 100))}%`,
               }}
             ></div>
           </div>
@@ -148,10 +149,9 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
           <div className="flex justify-between items-center text-[10px] text-muted-foreground font-medium">
             <span>
               RRR:{" "}
-              {match.overs_limit * 6 - (match.legal_balls || 0) > 0
+              {ballsRemaining > 0
                 ? (
-                    (Math.max(0, match.target - (match.score || 0)) /
-                      (match.overs_limit * 6 - (match.legal_balls || 0))) *
+                    (Math.max(0, target - (match.score ?? 0)) / ballsRemaining) *
                     6
                   ).toFixed(2)
                 : "0.00"}

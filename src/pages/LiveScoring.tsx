@@ -11,6 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/useAuthStore";
 import { api } from "../Api/Auth";
 import toast from "react-hot-toast";
+import { usePageVisible } from "../hooks/usePageVisible";
+import { getApiError } from "../utils/apiError";
 
 import ScoreHeader from "../components/scoring/ScoreHeader";
 import PlayerStats from "../components/scoring/PlayerStats";
@@ -121,14 +123,23 @@ const LiveScoring = () => {
     Record<string, { thirty: boolean; fifty: boolean; hundred: boolean }>
   >({});
 
+  const isVisible = usePageVisible();
+
   const { data: matchData } = useQuery({
     queryKey: ["match", matchId],
     queryFn: async () => {
       const res = await api.get(`/matches/${matchId}`);
       return res.data.match || res.data;
     },
-    refetchInterval: 5000,
+    refetchInterval: isVisible ? 10000 : false,
   });
+
+  // Once the match is finished nothing can change, so the three polls below
+  // stop entirely. They also pause whenever the tab is backgrounded: this
+  // screen is the app's heaviest traffic source and a phone left on it used
+  // to fire ~60 requests a minute forever.
+  const isMatchFinished = matchData?.status === "completed";
+  const livePollInterval = isVisible && !isMatchFinished ? 3000 : false;
 
   const { data: fetchedLiveStats, refetch: refetchLiveStats } = useQuery({
     queryKey: ["liveScoreboard", matchId],
@@ -136,7 +147,7 @@ const LiveScoring = () => {
       const res = await api.get(`/scoring/live/${matchId}`);
       return res.data as LiveStats;
     },
-    refetchInterval: 3000,
+    refetchInterval: livePollInterval,
   });
 
   const { data: scorecard = [] } = useQuery({
@@ -145,7 +156,7 @@ const LiveScoring = () => {
       const res = await api.get(`/scoring/scorecard/${matchId}`);
       return (res.data.scorecard || []) as ScorecardItem[];
     },
-    refetchInterval: 3000,
+    refetchInterval: livePollInterval,
   });
 
   useEffect(() => {
@@ -475,8 +486,8 @@ const LiveScoring = () => {
             partnership_balls: 0,
           }) as LiveStats,
       );
-    } catch {
-      toast.error("Failed to start innings");
+    } catch (err) {
+      toast.error(getApiError(err, "Failed to start innings"));
     }
   };
 
@@ -493,9 +504,8 @@ const LiveScoring = () => {
       await queryClient.invalidateQueries({ queryKey: ["match", matchId] });
       setHasSynced(false);
       toast.success("Last ball undone!");
-    } catch (e: unknown) {
-      const error = e as { response?: { data?: { error?: string } } };
-      toast.error(error.response?.data?.error || "Failed to undo ball");
+    } catch (e) {
+      toast.error(getApiError(e, "Failed to undo ball"));
     } finally {
       setTimeout(() => setIsCooldown(false), 500);
     }
@@ -662,8 +672,11 @@ const LiveScoring = () => {
         setPreviousBowlerId(activeBowler!.id);
         setActiveBowler(null);
       }
-    } catch {
-      toast.error("Failed to record ball");
+    } catch (err) {
+      // The API now returns 409 with a reason (innings over, side all out)
+      // rather than a bare 500, so show what it said.
+      toast.error(getApiError(err, "Failed to record ball"));
+      await refetchLiveStats();
     }
   };
 
@@ -674,8 +687,9 @@ const LiveScoring = () => {
     try {
       await api.post(`/scoring/innings/${liveStats.innings_id}/complete`);
       refetchLiveStats();
-    } catch {
-      toast.error("Failed to complete innings");
+    } catch (err) {
+      toast.error(getApiError(err, "Failed to complete innings"));
+      setIsInningsDeclared(false);
     }
   };
 
@@ -683,8 +697,8 @@ const LiveScoring = () => {
     try {
       await api.post(`/scoring/match/${matchId}/complete`);
       navigate(`/match/${matchId}`);
-    } catch {
-      toast.error("Failed to complete match");
+    } catch (err) {
+      toast.error(getApiError(err, "Failed to complete match"));
     }
   };
 
