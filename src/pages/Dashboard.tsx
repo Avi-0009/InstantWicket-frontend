@@ -37,7 +37,7 @@ function YourNumbers({ userId }: { userId?: string }) {
     <section className="mm-personal" aria-labelledby="mm-numbers">
       <div className="mm-section-head">
         <h2 id="mm-numbers">Your numbers</h2>
-        <Link className="mm-text-action" to={userId ? `/player_stats/${userId}` : "/auth"}>
+        <Link className="mm-text-action" to={userId ? "/profile" : "/auth"}>
           {userId ? "View profile" : "Sign in"}<ArrowUpRight size={14} aria-hidden="true" />
         </Link>
       </div>

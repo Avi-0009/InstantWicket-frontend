@@ -5,12 +5,11 @@ import {
   ChevronRight,
   Trophy,
   Users,
-  CircleDashed,
   Play,
   Search,
-  RefreshCw,
 } from "lucide-react";
 
+import { ProductHeading } from "@/components/common/ProductUI";
 import { useSearchPlayerStats, useAddGuest } from "../hooks/usePlayerQueries";
 import { notify } from "@/lib/notifications";
 import type { PlayerSearchResult } from "../types/api";
@@ -27,10 +26,10 @@ interface PlayerSearchInputProps {
   value?: SelectedPlayer | null;
   onSelect: (player: SelectedPlayer) => void;
   excludeIds?: string[];
+  umpireOnly?: boolean;
 }
 import { useDebounce } from "../hooks/useDebounce";
 import { useCreateMatch } from "../hooks/useMatchMutations";
-import { useAuthStore } from "../store/useAuthStore";
 
 // ============================================================================
 // REUSABLE PLAYER SEARCH WITH INLINE GUEST ADDING (PUSH-DOWN DESIGN)
@@ -40,6 +39,7 @@ const PlayerSearchInput = ({
   value,
   onSelect,
   excludeIds = [],
+  umpireOnly = false,
 }: PlayerSearchInputProps) => {
   const [query, setQuery] = useState(value?.name || "");
   const debounced = useDebounce(query, 300);
@@ -109,9 +109,10 @@ const PlayerSearchInput = ({
               {data && data.length > 0 && (
                 <div className="max-h-33.75 overflow-y-auto no-scrollbar">
                   {data.map((p: PlayerSearchResult) => (
-                    <div
+                    <button type="button"
                       key={p.player_id}
-                      onMouseDown={() => {
+                      disabled={excludeIds.includes(p.player_id) || (umpireOnly && !p.user_id)}
+                      onClick={() => {
                         onSelect({
                           id: p.player_id,
                           name: p.name,
@@ -120,7 +121,7 @@ const PlayerSearchInput = ({
                         setQuery(p.name);
                         setOpen(false);
                       }}
-                      className={`p-2 text-sm border-b border-border/50 hover:bg-primary/10 cursor-pointer ${
+                      className={`p-2 w-full text-left text-sm border-b border-border/50 hover:bg-primary/10 cursor-pointer ${
                         excludeIds.includes(p.player_id)
                           ? "opacity-50 pointer-events-none"
                           : ""
@@ -130,13 +131,13 @@ const PlayerSearchInput = ({
                       <div className="text-[10px] text-muted-foreground">
                         {p.phone_no}
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
 
               {/* 🔥 GUEST FORM ONLY SHOWS IF TYPED >= 3 CHARACTERS */}
-              {query.length >= 3 && (
+              {!umpireOnly && query.length >= 3 && (
                 <div className="p-3 bg-muted/20 border-t border-border/50 shrink-0">
                   <p className="text-xs font-bold text-muted-foreground mb-2">
                     {data && data.length > 0
@@ -176,17 +177,24 @@ const PlayerSearchInput = ({
 // ============================================================================
 // MAIN PAGE COMPONENT
 // ============================================================================
+function readSetupValue(key: string, fallback: string) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("iw-setup-preferences") ?? "{}");
+    return typeof saved[key] === "string" ? saved[key] : fallback;
+  } catch { return fallback; }
+}
+
 const NewMatchPage = () => {
   const navigate = useNavigate();
-  const hostId = useAuthStore((state) => state.user?.id);
+  const creationLock = useRef(false);
   const { mutateAsync: createMatch, isPending: isCreatingMatch } =
     useCreateMatch();
 
   const [step, setStep] = useState(1);
   const totalSteps = 4;
 
-  const [matchType, setMatchType] = useState("T20");
-  const [customOvers, setCustomOvers] = useState("5");
+  const [matchType, setMatchType] = useState(() => readSetupValue("format", "T20"));
+  const [customOvers, setCustomOvers] = useState(() => readSetupValue("overs", "5"));
 
   const [teamA, setTeamA] = useState("");
   const [teamB, setTeamB] = useState("");
@@ -204,10 +212,9 @@ const NewMatchPage = () => {
   } | null>(null);
 
   const [allowUmpire, setAllowUmpire] = useState(false);
-  const [allowSolo, setAllowSolo] = useState(false);
+  const [allowSolo, setAllowSolo] = useState(() => readSetupValue("solo", "false") === "true");
   const [allowCommon, setAllowCommon] = useState(false);
 
-  const [isFlipping, setIsFlipping] = useState(false);
   const [matchTossWinner, setMatchTossWinner] = useState<string | null>(null);
   const [matchTossDecision, setMatchTossDecision] = useState<
     "bat" | "bowl" | null
@@ -237,22 +244,19 @@ const NewMatchPage = () => {
     if (step > 1) {
       handleBack();
     } else {
-      navigate(-1);
+      navigate("/matches");
     }
   };
 
-  const handleMatchToss = () => {
-    setIsFlipping(true);
-    setTimeout(() => {
-      setMatchTossWinner(Math.random() > 0.5 ? teamA : teamB);
-      setIsFlipping(false);
-    }, 1500);
-  };
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("iw-setup-preferences", JSON.stringify({ format: matchType, overs: customOvers, solo: String(allowSolo) }));
+    } catch { /* storage is optional */ }
+  }, [matchType, customOvers, allowSolo]);
 
   // filter(Boolean) does not narrow away undefined in TypeScript, hence the
   // explicit predicate.
   const allSelectedIds: string[] = [
-    hostId,
     umpire1?.id,
     commonPlayer?.id,
     ...teamAPlayers.map((p) => p.id),
@@ -271,6 +275,7 @@ const NewMatchPage = () => {
       name: player.name,
       user_id: player.user_id,
     };
+    if (allSelectedIds.includes(formattedPlayer.id)) { notify.warning("That player is already assigned."); return; }
     if (team === "A" && teamAPlayers.length < maxRegularPlayers) {
       setTeamAPlayers([...teamAPlayers, formattedPlayer]);
     } else if (team === "B" && teamBPlayers.length < maxRegularPlayers) {
@@ -288,12 +293,14 @@ const NewMatchPage = () => {
   };
 
   const handleStartMatch = async () => {
+    if (creationLock.current || !matchTossWinner || !matchTossDecision) return;
+    creationLock.current = true;
     try {
       let finalOvers = 5;
       if (matchType === "T20") finalOvers = 20;
       else if (matchType === "T10") finalOvers = 10;
       else if (matchType === "ODI") finalOvers = 50;
-      else finalOvers = parseInt(customOvers, 10) || 5;
+      else finalOvers = Number(customOvers);
 
       const formattedTeamA = teamAPlayers.map((p, index) => ({
         id: p.id,
@@ -336,8 +343,8 @@ const NewMatchPage = () => {
       }
 
       const payload = {
-        team_a_name: teamA,
-        team_b_name: teamB,
+        team_a_name: teamA.trim(),
+        team_b_name: teamB.trim(),
         team_a_players: formattedTeamA,
         team_b_players: formattedTeamB,
         toss_winner_team_id: matchTossWinner === teamA ? "A" : "B",
@@ -351,10 +358,11 @@ const NewMatchPage = () => {
       const response = await createMatch(payload);
 
       const finalMatchId = response.match?.id || response.match_id;
+      if (!finalMatchId) { notify.error("Match creation could not be confirmed. Check the matches directory before retrying."); return; }
       navigate(`/matches/${finalMatchId}/score`);
     } catch (error) {
-      notify.apiError(error, "Failed to create match");
-    }
+      notify.apiError(error, "Could not confirm match creation. Check the matches directory before retrying.");
+    } finally { creationLock.current = false; }
   };
 
   // ---------------------------------------------------------------------------
@@ -505,6 +513,7 @@ const NewMatchPage = () => {
             </label>
             <PlayerSearchInput
               placeholder="Search Umpire Name or Phone..."
+              umpireOnly
               value={umpire1}
               onSelect={setUmpire1}
               excludeIds={allSelectedIds}
@@ -710,7 +719,7 @@ const NewMatchPage = () => {
                   // 🔥 FLASH/HIGHLIGHT STYLING FOR ADDED PLAYERS
                   className={`flex items-center gap-2 p-2 border rounded-lg relative group transition-all duration-300 ${
                     player
-                      ? "bg-primary/5 border-primary shadow-[0_0_8px_rgba(15,175,154,0.3)]"
+                      ? "bg-primary/5 border-primary"
                       : "bg-background/50 border-border/50"
                   }`}
                 >
@@ -889,153 +898,38 @@ const NewMatchPage = () => {
   // ---------------------------------------------------------------------------
   // STEP 4: MATCH TOSS
   // ---------------------------------------------------------------------------
-  const renderStep4 = () => (
-    <div className="animate-fade-in space-y-8 flex flex-col items-center justify-center py-8">
-      <h2 className="text-xl font-bold text-foreground text-center">
-        Match Toss
-        <span className="block text-sm text-muted-foreground font-normal mt-1">
-          Bat or Bowl?
-        </span>
-      </h2>
-
-      {!matchTossWinner ? (
-        <button
-          onClick={handleMatchToss}
-          disabled={isFlipping}
-          className={`w-32 h-32 rounded-full border-4 flex items-center justify-center shadow-[0_0_30px_rgba(255,107,107,0.3)] transition-all ${
-            isFlipping
-              ? "border-destructive animate-[spin_0.2s_linear_infinite]"
-              : "border-border bg-card hover:border-destructive/50"
-          }`}
-        >
-          <CircleDashed
-            className={`w-12 h-12 ${
-              isFlipping ? "text-destructive" : "text-muted-foreground"
-            }`}
-          />
-        </button>
-      ) : (
-        <div className="text-center animate-bounce-in w-full">
-          <h3 className="text-2xl font-black text-foreground mb-1">
-            {matchTossWinner}
-          </h3>
-          <p className="text-muted-foreground mb-6">
-            won the toss and elected to...
-          </p>
-
-          <div className="flex gap-4 justify-center">
-            <button
-              onClick={() => setMatchTossDecision("bat")}
-              className={`flex-1 py-4 rounded-xl font-bold text-lg border-2 transition-all ${
-                matchTossDecision === "bat"
-                  ? "bg-primary text-background border-primary shadow-[0_0_20px_rgba(15,175,154,0.3)]"
-                  : "bg-card text-muted-foreground border-border"
-              }`}
-            >
-              BAT
-            </button>
-            <button
-              onClick={() => setMatchTossDecision("bowl")}
-              className={`flex-1 py-4 rounded-xl font-bold text-lg border-2 transition-all ${
-                matchTossDecision === "bowl"
-                  ? "bg-destructive text-background border-destructive shadow-[0_0_20px_rgba(255,107,107,0.3)]"
-                  : "bg-card text-muted-foreground border-border"
-              }`}
-            >
-              BOWL
-            </button>
-          </div>
-
-          <button
-            onClick={() => {
-              setMatchTossWinner(null);
-              setMatchTossDecision(null);
-            }}
-            className="mt-8 flex items-center justify-center gap-2 mx-auto text-xs font-bold text-muted-foreground hover:text-foreground bg-card border border-border px-4 py-2 rounded-lg transition-colors"
-          >
-            <RefreshCw className="w-3 h-3" /> Toss Again
-          </button>
-        </div>
-      )}
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen bg-background font-sans pb-8">
-      <div className="sticky top-0 z-50 bg-background/95 backdrop-blur-md px-4 py-4 flex items-center gap-3 border-b border-border">
-        <button
-          onClick={handleHeaderBack}
-          className="p-2 bg-card border border-border rounded-full text-foreground hover:bg-border transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <div className="flex-1">
-          <h1 className="text-xl font-bold text-foreground">Create Match</h1>
-        </div>
-      </div>
-
-      <div className="px-4 pt-6 pb-2 max-w-md mx-auto w-full">
-        <div className="flex gap-1.5">
-          {Array.from({ length: totalSteps }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-1.5 flex-1 rounded-full bg-border overflow-hidden"
-            >
-              <div
-                className={`h-full transition-all duration-300 ${
-                  idx + 1 === totalSteps ? "bg-destructive" : "bg-primary"
-                }`}
-                style={{ width: step > idx ? "100%" : "0%" }}
-              />
-            </div>
-          ))}
-        </div>
-        <p className="text-center text-xs font-bold text-muted-foreground mt-3 uppercase tracking-wider">
-          Step {step} of {totalSteps}
-        </p>
-      </div>
-
-      <main className="max-w-md mx-auto p-4 pb-32 min-h-100">
+  const steps = ["Format", "Teams", "Squads", "Toss & review"];
+  const validOvers = /^\d+$/.test(customOvers) && Number(customOvers) >= 1 && Number(customOvers) <= 50;
+  const canAdvance = step === 1 ? matchType !== "Custom" || validOvers : step === 2 ?
+    teamA.trim().length >= 3 && teamB.trim().length >= 3 && teamA.trim().length <= 60 && teamB.trim().length <= 60 &&
+    teamA.trim().toLowerCase() !== teamB.trim().toLowerCase() && (!allowUmpire || !!umpire1?.user_id) :
+    (!allowCommon || !!commonPlayer) && teamAPlayers.length >= minRequiredPlayers && teamBPlayers.length >= minRequiredPlayers &&
+    teamAPlayers.length <= maxRegularPlayers && teamBPlayers.length <= maxRegularPlayers;
+  const oversLabel = matchType === "T20" ? "20" : matchType === "T10" ? "10" : matchType === "ODI" ? "50" : customOvers;
+  return <main className="product-page wizard-page">
+    <ProductHeading section="Scoring" title="New match" description="Set the conditions before the first delivery." action={<button className="product-button" onClick={handleHeaderBack} aria-label={step === 1 ? "Leave match setup" : "Go to previous step"}><ChevronLeft size={18}/> Back</button>}/>
+    <ol className="wizard-progress" aria-label="Match setup progress">{steps.map((name, index) => <li key={name} aria-current={index + 1 === step ? "step" : undefined} data-done={index + 1 < step}><span>{index + 1}</span><strong>{name}</strong></li>)}</ol>
+    <div className="wizard-layout">
+      <section className="product-section wizard-step" aria-label={steps[step - 1]}>
         {step === 1 && renderStep1()}
         {step === 2 && renderStep2()}
         {step === 3 && renderStep3()}
-        {step === 4 && renderStep4()}
-      </main>
-
-      <div className="fixed bottom-0 w-full bg-card/95 backdrop-blur-md border-t border-border p-4 flex justify-between gap-4 max-w-md left-1/2 -translate-x-1/2">
-        {step < totalSteps ? (
-          <button
-            onClick={handleNext}
-            disabled={
-              // 🔥 STEP 2 VALIDATIONS: Names empty, Names too short, Duplicate Names, or Umpire Missing
-              (step === 2 &&
-                (teamA.trim().length < 3 ||
-                  teamB.trim().length < 3 ||
-                  teamA.trim().toLowerCase() === teamB.trim().toLowerCase() ||
-                  (allowUmpire && !umpire1))) ||
-              // 🔥 STEP 3 VALIDATIONS: Minimum Players Not Met OR Common Player Missing
-              (step === 3 &&
-                ((allowCommon && !commonPlayer) ||
-                  teamAPlayers.length < minRequiredPlayers ||
-                  teamBPlayers.length < minRequiredPlayers))
-            }
-            className="flex-1 bg-primary text-background py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition-all shadow-[0_0_15px_rgba(15,175,154,0.2)] ml-auto"
-          >
-            Next Step <ChevronRight className="w-5 h-5" />
-          </button>
-        ) : (
-          <button
-            onClick={handleStartMatch}
-            disabled={!matchTossDecision || isCreatingMatch}
-            className="flex-1 bg-destructive text-background py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition-all shadow-[0_0_20px_rgba(255,107,107,0.3)] ml-auto"
-          >
-            {isCreatingMatch ? "Starting..." : "Start Match"}{" "}
-            <Play className="w-5 h-5 fill-current" />
-          </button>
-        )}
-      </div>
+        {step === 4 && <div className="wizard-toss">
+          <h2>Record the toss</h2><p>Select the toss winner and their decision, or toss in the app.</p>
+          <div className="product-actions">{[teamA, teamB].map((name) => <button key={name} className={matchTossWinner === name ? "product-button product-button--primary" : "product-button"} aria-pressed={matchTossWinner === name} onClick={() => { setMatchTossWinner(name); setMatchTossDecision(null); }}>{name}</button>)}
+            <button className="product-button" onClick={() => { const coin = crypto.getRandomValues(new Uint8Array(1))[0]; setMatchTossWinner(coin % 2 ? teamA : teamB); setMatchTossDecision(null); }}>Toss a coin</button></div>
+          {matchTossWinner && <div className="product-actions" aria-label="Toss decision">{(["bat", "bowl"] as const).map((decision) => <button key={decision} className={matchTossDecision === decision ? "product-button product-button--primary" : "product-button"} aria-pressed={matchTossDecision === decision} onClick={() => setMatchTossDecision(decision)}>{decision === "bat" ? "Bat first" : "Bowl first"}</button>)}</div>}
+        </div>}
+      </section>
+      <aside className="product-board wizard-summary">
+        <small className="product-kicker">{step === 4 ? "Final review" : "Match setup"}</small><h2>{teamA.trim() || "Team A"} <small>vs</small> {teamB.trim() || "Team B"}</h2>
+        <dl><div><dt>Format</dt><dd>{matchType} · {oversLabel} overs</dd></div><div><dt>Squads</dt><dd>{teamAPlayers.length + (commonPlayer ? 1 : 0)} and {teamBPlayers.length + (commonPlayer ? 1 : 0)} players</dd></div><div><dt>Scoring rules</dt><dd>{allowSolo ? "Solo batting enabled" : "Standard batting"}{commonPlayer ? " · Common player" : ""}</dd></div>{umpire1 && <div><dt>Umpire</dt><dd>{umpire1.name}</dd></div>}{matchTossWinner && <div><dt>Toss</dt><dd>{matchTossWinner}{matchTossDecision ? " elects to " + matchTossDecision : ""}</dd></div>}</dl>
+      </aside>
     </div>
-  );
+    <footer className="wizard-footer"><span>Step {step} of {totalSteps}</span>{step < totalSteps ?
+      <button className="product-button product-button--primary" onClick={handleNext} disabled={!canAdvance}>Continue <ChevronRight size={17}/></button> :
+      <button className="product-button product-button--primary" onClick={() => void handleStartMatch()} disabled={!matchTossDecision || isCreatingMatch}><Play size={16}/>{isCreatingMatch ? "Creating match…" : "Create and score"}</button>}</footer>
+  </main>;
 };
 
 export default NewMatchPage;

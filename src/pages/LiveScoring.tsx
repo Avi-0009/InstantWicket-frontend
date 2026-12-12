@@ -1,20 +1,20 @@
 import { useState, useEffect, useRef } from "react";
+import "@/styles/score-console.css";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  ChevronLeft,
-  Lock,
-  AlertOctagon,
-  RotateCcw,
-  UserX,
-} from "lucide-react";
+import { ChevronLeft, ChevronDown, CircleAlert, Lock } from "lucide-react";
+import { AlertDialog, Dialog } from "radix-ui";
+import { ProductLink, ProductState } from "@/components/common/ProductUI";
+import { useSportQueue } from "@/hooks/useSportQueue";
+import { confirmedDeliveryEvents, currentOverDeliveries, freeHitFromRecent } from "@/lib/sportEvents";
+import { canScore } from "@/lib/matchday";
+import type { Match } from "@/types/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/useAuthStore";
 import { api } from "../Api/Auth";
 import { notify } from "@/lib/notifications";
+import { useOnline } from "@/hooks/useOnline";
 import { usePageVisible } from "../hooks/usePageVisible";
 
-import ScoreHeader from "../components/scoring/ScoreHeader";
-import PlayerStats from "../components/scoring/PlayerStats";
 import ScoringPad from "../components/scoring/ScoringPad";
 import CustomDropdown from "../components/scoring/CustomDropdown";
 import { FullScreenEvent } from "../components/scoring/FullScreenEvent";
@@ -29,7 +29,6 @@ export interface Player {
 
 interface LiveStats {
   innings_id: string;
-  innings_no: number;
   batting_team_id: string;
   bowling_team_id: string;
   legal_balls: number;
@@ -49,8 +48,7 @@ interface LiveStats {
   bowler_name?: string;
   partnership_runs?: number;
   partnership_balls?: number;
-  target_runs: number;
-  required_runs: number;
+  target_runs: number | null;
   recent_balls?: string[];
 }
 
@@ -94,19 +92,24 @@ const LiveScoring = () => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
 
-  const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
   const [hasSynced, setHasSynced] = useState(false);
 
   const [modifier, setModifier] = useState<"WD" | "NB" | "BYE" | "LB" | null>(
     null,
   );
-  const [isFreeHit, setIsFreeHit] = useState(false);
   const [isCooldown, setIsCooldown] = useState(false);
-
-  const [eventQueue, setEventQueue] = useState<
-    ("4" | "6" | "FREE_HIT" | "WICKET")[]
-  >([]);
-  const currentEvent = eventQueue[0] || null;
+  const mutationLock = useRef(false);
+  const sheetTrigger = useRef<HTMLElement | null>(null);
+  function rememberSheetTrigger() {
+    sheetTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  function restoreSheetFocus(event: Event) {
+    event.preventDefault();
+    if (sheetTrigger.current?.isConnected) sheetTrigger.current.focus();
+  }
+  const { event, enqueue, advance } = useSportQueue();
+  const [confirmFinal, setConfirmFinal] = useState(false);
+  const [showAssignments, setShowAssignments] = useState(false);
 
   const [activeStriker, setActiveStriker] = useState<Player | null>(null);
   const [activeNonStriker, setActiveNonStriker] = useState<Player | null>(null);
@@ -118,36 +121,38 @@ const LiveScoring = () => {
   const [showWicketForm, setShowWicketForm] = useState(false);
   const [showRetireForm, setShowRetireForm] = useState(false);
 
-  const milestones = useRef<
-    Record<string, { thirty: boolean; fifty: boolean; hundred: boolean }>
-  >({});
+  const milestones = useRef<Record<string, number>>({});
 
   const isVisible = usePageVisible();
+  const online = useOnline();
 
-  const { data: matchData } = useQuery({
+  const matchQuery = useQuery({
     queryKey: ["match", matchId],
     queryFn: async () => {
-      const res = await api.get(`/matches/${matchId}`);
-      return res.data.match || res.data;
+      const res = await api.get<{ match: Match }>(`/matches/${matchId}`);
+      return res.data.match;
     },
-    refetchInterval: isVisible ? 10000 : false,
+    refetchInterval: (query) => isVisible && query.state.data?.status === "ongoing" ? 10000 : false,
   });
 
   // Once the match is finished nothing can change, so the three polls below
   // stop entirely. They also pause whenever the tab is backgrounded: this
   // screen is the app's heaviest traffic source and a phone left on it used
   // to fire ~60 requests a minute forever.
-  const isMatchFinished = matchData?.status === "completed";
-  const livePollInterval = isVisible && !isMatchFinished ? 3000 : false;
+  const matchData = matchQuery.data;
+  const livePollInterval = isVisible && matchData?.status === "ongoing" ? 3000 : false;
 
-  const { data: fetchedLiveStats, refetch: refetchLiveStats } = useQuery({
+  const liveQuery = useQuery({
     queryKey: ["liveScoreboard", matchId],
     queryFn: async () => {
       const res = await api.get(`/scoring/live/${matchId}`);
-      return res.data as LiveStats;
+      return res.data?.innings_id ? res.data as LiveStats : null;
     },
     refetchInterval: livePollInterval,
   });
+  const liveStats = liveQuery.data?.innings_id ? liveQuery.data : null;
+  const { refetch: refetchLiveStats } = liveQuery;
+  const isFreeHit = freeHitFromRecent(liveStats?.recent_balls ?? []);
 
   const { data: scorecard = [] } = useQuery({
     queryKey: ["scorecard", matchId],
@@ -159,67 +164,22 @@ const LiveScoring = () => {
   });
 
   useEffect(() => {
-    if (fetchedLiveStats && Object.keys(fetchedLiveStats).length > 0) {
-      const timer = setTimeout(() => setLiveStats(fetchedLiveStats), 0);
-      const strikerId = fetchedLiveStats.striker_id;
-      const strikerRuns = fetchedLiveStats.striker_runs || 0;
-      const strikerName = fetchedLiveStats.striker_name;
-
-      if (strikerId) {
-        if (!milestones.current[strikerId])
-          milestones.current[strikerId] = {
-            thirty: false,
-            fifty: false,
-            hundred: false,
-          };
-        if (strikerRuns >= 100 && !milestones.current[strikerId].hundred) {
-          notify.success(`CENTURY by ${strikerName}`);
-          milestones.current[strikerId].hundred = true;
-        } else if (
-          strikerRuns >= 50 &&
-          strikerRuns < 100 &&
-          !milestones.current[strikerId].fifty
-        ) {
-          notify.success(`HALF CENTURY for ${strikerName}`);
-          milestones.current[strikerId].fifty = true;
-        } else if (
-          strikerRuns >= 30 &&
-          strikerRuns < 50 &&
-          !milestones.current[strikerId].thirty
-        ) {
-          notify.success(`Solid innings by ${strikerName}`);
-          milestones.current[strikerId].thirty = true;
-        }
+    if (!liveStats) return;
+    const players = [
+      [liveStats.striker_id, liveStats.striker_runs, liveStats.striker_name],
+      [liveStats.non_striker_id, liveStats.non_striker_runs, liveStats.non_striker_name],
+    ] as const;
+    for (const [id, runs, name] of players) {
+      if (!id || typeof runs !== "number") continue;
+      const key = liveStats.innings_id + "/" + id;
+      const prior = milestones.current[key];
+      if (prior !== undefined) {
+        const crossed = [100, 50, 30].find((n) => prior < n && runs >= n);
+        if (crossed) notify.success(name + (crossed === 100 ? " reaches a century." : crossed === 50 ? " reaches fifty." : " reaches thirty."));
       }
-      return () => clearTimeout(timer);
+      milestones.current[key] = Math.max(prior ?? 0, runs);
     }
-  }, [fetchedLiveStats]);
-
-  // Dynamically derives Free Hit state from real match history
-  useEffect(() => {
-    if (liveStats?.recent_balls) {
-      let freeHitActive = false;
-      const recent = liveStats.recent_balls;
-
-      // Look backwards through the timeline
-      for (let i = recent.length - 1; i >= 0; i--) {
-        const ball = recent[i].toLowerCase();
-
-        if (ball.includes("nb")) {
-          freeHitActive = true;
-          break;
-        }
-        if (!ball.includes("wd")) {
-          // Legal deliveries extinguish Free Hits
-          freeHitActive = false;
-          break;
-        }
-      }
-      const timer = setTimeout(() => setIsFreeHit(freeHitActive), 0);
-      return () => clearTimeout(timer);
-    }
-  }, [liveStats?.recent_balls]);
-
+  }, [liveStats]);
 
   const getBatterStats = (playerId?: string) => {
     if (!playerId || !liveStats) return { runs: 0, balls: 0 };
@@ -259,12 +219,12 @@ const LiveScoring = () => {
   const teamBId = matchData?.team_b_id;
   const expectedFirstInningsTeamId =
     matchData?.toss_decision === "bat"
-      ? matchData?.toss_winner_team_id
+      ? (matchData?.toss_winner_team_id ?? undefined)
       : matchData?.toss_winner_team_id === teamAId
         ? teamBId
         : teamAId;
 
-  const targetRuns = liveStats?.target_runs || liveStats?.required_runs || 0;
+  const targetRuns = liveStats?.target_runs ?? 0;
   const isSecondInnings =
     targetRuns > 0 ||
     (liveStats?.batting_team_id &&
@@ -301,9 +261,7 @@ const LiveScoring = () => {
     hasInningsStarted && isCurrentInningsOver && !isSecondInnings;
 
   const shouldFlipTeams = isSecondInnings || isPreparingSecondInnings;
-  const isTeamABatting = shouldFlipTeams
-    ? !tossWinnerBatting
-    : tossWinnerBatting;
+  const isTeamABatting = !isPreparingSecondInnings && liveStats ? liveStats.batting_team_id === teamAId : shouldFlipTeams ? !tossWinnerBatting : tossWinnerBatting;
   const currentBattingTeamId = isTeamABatting ? teamAId : teamBId;
 
   const battingSquad: Player[] = isTeamABatting ? teamAPlayers : teamBPlayers;
@@ -371,14 +329,10 @@ const LiveScoring = () => {
   useEffect(() => {
     if (liveStats && matchData && !isPreparingSecondInnings && !hasSynced) {
       const syncTimer = setTimeout(() => {
-        if (liveStats.striker_id)
-          setActiveStriker(
-            battingSquad.find((p) => p.id === liveStats.striker_id) || null,
-          );
-        if (liveStats.non_striker_id)
-          setActiveNonStriker(
-            battingSquad.find((p) => p.id === liveStats.non_striker_id) || null,
-          );
+        setActiveStriker(battingSquad.find((p) => p.id === liveStats.striker_id) ?? null);
+        const partner = battingSquad.find((p) => p.id === liveStats.non_striker_id) ?? null;
+        if (isSoloBattingActive && !liveStats.striker_id && partner) setActiveStriker(partner);
+        setActiveNonStriker(isSoloBattingActive ? null : partner);
 
         const lastBall =
           liveStats.recent_balls?.[liveStats.recent_balls.length - 1] || "";
@@ -395,10 +349,7 @@ const LiveScoring = () => {
           setPreviousBowlerId(liveStats.bowler_id || null);
           setActiveBowler(null);
         } else {
-          if (liveStats.bowler_id)
-            setActiveBowler(
-              bowlingSquad.find((p) => p.id === liveStats.bowler_id) || null,
-            );
+          setActiveBowler(bowlingSquad.find((p) => p.id === liveStats.bowler_id) ?? null);
         }
 
         setHasSynced(true);
@@ -409,6 +360,7 @@ const LiveScoring = () => {
     liveStats,
     matchData,
     isPreparingSecondInnings,
+    isSoloBattingActive,
     hasSynced,
     battingSquad,
     bowlingSquad,
@@ -445,69 +397,52 @@ const LiveScoring = () => {
     return formatted.toUpperCase();
   };
 
-  const handleStartInnings = async () => {
-    const currentInningsNo = isPreparingSecondInnings ? 2 : 1;
-    const targetToSet = isPreparingSecondInnings ? currentTotalScore + 1 : null;
-    const payload = {
-      match_id: matchId,
-      batting_team_id: isTeamABatting
-        ? matchData.team_a_id
-        : matchData.team_b_id,
-      bowling_team_id: isTeamABatting
-        ? matchData.team_b_id
-        : matchData.team_a_id,
-      striker_id: activeStriker?.id || null,
-      non_striker_id: activeNonStriker?.id || null,
-      bowler_id: activeBowler?.id || null,
-      innings_no: currentInningsNo,
-      target_runs: targetToSet,
-    };
-    try {
-      const res = await api.post("/scoring/start", payload);
-      setIsInningsDeclared(false);
-      const newInningsId =
-        res.data?.data ||
-        res.data?.innings_id ||
-        res.data?.id ||
-        "active-innings";
-      setLiveStats(
-        (prev) =>
-          ({
-            ...(prev || {}),
-            innings_id: newInningsId,
-            innings_no: currentInningsNo,
-            batting_team_id: payload.batting_team_id,
-            bowling_team_id: payload.bowling_team_id,
-            legal_balls: 0,
-            current_score: 0,
-            wickets: 0,
-            partnership_runs: 0,
-            partnership_balls: 0,
-          }) as LiveStats,
-      );
-    } catch (err) {
-      notify.apiError(err, "Failed to start innings");
-    }
-  };
-
-  const handleUndo = async () => {
-    if (!liveStats || isCooldown || !matchId) return;
+  const canUpdateScore = !!matchData && canScore(matchData, user?.id);
+  const syncing = isCooldown || !online || liveQuery.isPending || liveQuery.fetchStatus === "paused" || liveQuery.isError;
+  function beginMutation() {
+    if (mutationLock.current || !canUpdateScore || !online || liveQuery.isPending || liveQuery.fetchStatus === "paused" || liveQuery.isError) return false;
+    mutationLock.current = true;
     setIsCooldown(true);
+    return true;
+  }
+  function finishMutation() {
+    mutationLock.current = false;
+    setIsCooldown(false);
+  }
+  const handleStartInnings = async () => {
+    if (!matchData?.toss_winner_team_id || !matchData.toss_decision || !beginMutation()) return;
     try {
-      await api.post(`/scoring/undo/${matchId}`, {});
-
+      await api.post("/scoring/start", {
+        match_id: matchId,
+        batting_team_id: isTeamABatting ? matchData.team_a_id : matchData.team_b_id,
+        bowling_team_id: isTeamABatting ? matchData.team_b_id : matchData.team_a_id,
+        striker_id: null, non_striker_id: null, bowler_id: null,
+        innings_no: isPreparingSecondInnings ? 2 : 1,
+        target_runs: isPreparingSecondInnings ? currentTotalScore + 1 : null,
+      });
+      setIsInningsDeclared(false);
+      await refetchLiveStats();
+      setHasSynced(false);
+    } catch (err) {
+      notify.apiError(err, "Could not confirm the innings start.");
+      await refetchLiveStats();
+    } finally { finishMutation(); }
+  };
+  const handleUndo = async () => {
+    if (!liveStats || !matchId || !beginMutation()) return;
+    try {
+      await api.post("/scoring/undo/" + matchId);
       setIsInningsDeclared(false);
       setPreviousBowlerId(null);
       await refetchLiveStats();
+      setHasSynced(false);
       await queryClient.invalidateQueries({ queryKey: ["scorecard", matchId] });
       await queryClient.invalidateQueries({ queryKey: ["match", matchId] });
-      setHasSynced(false);
-      notify.success("Last ball undone!");
-    } catch (e) {
-      notify.apiError(e, "Failed to undo ball");
-    } finally {
-      setTimeout(() => setIsCooldown(false), 500);
-    }
+      notify.success("Last ball undone.");
+    } catch (err) {
+      notify.apiError(err, "Could not confirm undo.");
+      await refetchLiveStats();
+    } finally { finishMutation(); }
   };
 
   const handleBall = (runs: number, isWicket: boolean = false) => {
@@ -522,6 +457,7 @@ const LiveScoring = () => {
       return notify.warning("Assign your active players before scoring.");
 
     if (isWicket) {
+      rememberSheetTrigger();
       setShowWicketForm(true);
       return;
     }
@@ -543,7 +479,6 @@ const LiveScoring = () => {
       exactOutPlayerId || undefined,
       fielderId || undefined,
     );
-    setShowWicketForm(false);
   };
 
   const executeBallApi = async (
@@ -553,15 +488,12 @@ const LiveScoring = () => {
     outPlayerId?: string,
     fielderId?: string,
   ) => {
-    if (!liveStats || !matchId) return;
-    setIsCooldown(true);
-    setTimeout(() => setIsCooldown(false), 1500);
+    if (!liveStats || !matchId || !beginMutation()) return;
 
     let isLegal = true,
       runsFromBat = runs,
       extras = 0,
       extraType: string | undefined = undefined;
-    const newEvents: ("4" | "6" | "FREE_HIT" | "WICKET")[] = [];
 
     if (modifier === "WD") {
       isLegal = false;
@@ -573,7 +505,6 @@ const LiveScoring = () => {
       runsFromBat = runs;
       extras = 1;
       extraType = "no_ball";
-      newEvents.push("FREE_HIT");
     } else if (modifier === "BYE") {
       isLegal = true;
       runsFromBat = 0;
@@ -587,11 +518,6 @@ const LiveScoring = () => {
     }
 
     const totalRunsScored = runsFromBat + extras;
-
-    if (totalRunsScored === 4 && !isWicket) newEvents.push("4");
-    if (totalRunsScored === 6 && !isWicket) newEvents.push("6");
-    if (isWicket) newEvents.push("WICKET");
-
 
     const currentPartnershipRuns =
       (liveStats.partnership_runs || 0) + totalRunsScored;
@@ -621,411 +547,121 @@ const LiveScoring = () => {
 
     try {
       await api.post("/scoring/ball", payload);
-      if (newEvents.length) setEventQueue((prev) => [...prev, ...newEvents]);
+      enqueue(confirmedDeliveryEvents(runsFromBat, isWicket, extraType, isFreeHit));
       setModifier(null);
+      if (isWicket) setShowWicketForm(false);
       await refetchLiveStats();
+      setHasSynced(false);
+      void queryClient.invalidateQueries({ queryKey: ["scorecard", matchId] });
 
-      await queryClient.invalidateQueries({ queryKey: ["scorecard", matchId] });
-
-      const isNowSoloBatting =
-        matchData?.allow_solo_batting &&
-        currentWickets + (isWicket ? 1 : 0) >= maxWickets - 1;
-
-      let shouldSwapStrikers = runs % 2 !== 0;
-
-      if (isLegal && ballsInOver === 5)
-        shouldSwapStrikers = !shouldSwapStrikers;
-      if (isNowSoloBatting) shouldSwapStrikers = false;
-
-      let finalStrikerId = activeStriker?.id;
-      let finalNonStrikerId = activeNonStriker?.id;
-
-      if (shouldSwapStrikers && !isNowSoloBatting) {
-        finalStrikerId = activeNonStriker?.id;
-        finalNonStrikerId = activeStriker?.id;
-      }
-      if (isWicket && outPlayerId) {
-        if (finalStrikerId === outPlayerId) finalStrikerId = undefined;
-        if (finalNonStrikerId === outPlayerId) finalNonStrikerId = undefined;
-      }
-      if (isNowSoloBatting) {
-        if (!finalStrikerId && finalNonStrikerId) {
-          finalStrikerId = finalNonStrikerId;
-        }
-        finalNonStrikerId = undefined;
-      }
-
-      setActiveStriker(
-        battingSquad.find((p) => p.id === finalStrikerId) || null,
-      );
-      setActiveNonStriker(
-        battingSquad.find((p) => p.id === finalNonStrikerId) || null,
-      );
-
-      if (isLegal && ballsInOver === 5) {
-        setPreviousBowlerId(activeBowler!.id);
-        setActiveBowler(null);
-      }
     } catch (err) {
       // The API now returns 409 with a reason (innings over, side all out)
       // rather than a bare 500, so show what it said.
-      notify.apiError(err, "Failed to record ball");
+      notify.apiError(err, "Delivery unconfirmed. Refresh the score before trying again.");
       await refetchLiveStats();
-    }
+      setHasSynced(false);
+    } finally { finishMutation(); }
   };
 
   const confirmDeclare = async () => {
-    if (!liveStats) return;
-    setIsDeclareModalOpen(false);
-    setIsInningsDeclared(true);
+    if (!liveStats || !beginMutation()) return;
     try {
-      await api.post(`/scoring/innings/${liveStats.innings_id}/complete`);
-      refetchLiveStats();
+      await api.post("/scoring/innings/" + liveStats.innings_id + "/complete");
+      setIsInningsDeclared(true);
+      setIsDeclareModalOpen(false);
+      await refetchLiveStats();
     } catch (err) {
-      notify.apiError(err, "Failed to complete innings");
-      setIsInningsDeclared(false);
-    }
+      notify.apiError(err, "Could not confirm the innings end.");
+      await refetchLiveStats();
+    } finally { finishMutation(); }
   };
-
   const handleFinalizeMatch = async () => {
+    if (!beginMutation()) return;
     try {
-      await api.post(`/scoring/match/${matchId}/complete`);
-      navigate(`/match/${matchId}`);
+      await api.post("/scoring/match/" + matchId + "/complete");
+      void queryClient.invalidateQueries({ queryKey: ["match", matchId] });
+      void queryClient.invalidateQueries({ queryKey: ["matches"] });
+      navigate("/match/" + matchId);
     } catch (err) {
-      notify.apiError(err, "Failed to complete match");
-    }
+      notify.apiError(err, "Could not confirm match completion.");
+      void matchQuery.refetch();
+    } finally { finishMutation(); }
   };
 
-  if (!matchData)
-    return (
-      <div className="p-8 text-center animate-pulse text-foreground">
-        Loading match...
-      </div>
-    );
+  if (!matchData) return <main className="product-page"><ProductState title={matchQuery.isPending ? "Opening scoring console" : "Match unavailable"} busy={matchQuery.isPending} retry={matchQuery.isError ? () => void matchQuery.refetch() : undefined}/><ProductLink to="/matches">Back to matches</ProductLink></main>;
+  const currentBowlerStats = getActiveBowlerStats(activeBowler?.id || liveStats?.bowler_id);
+  const teamName = currentBattingTeamId === teamAId ? matchData.team_a_name : matchData.team_b_name;
+  const deliveryTimeline = currentOverDeliveries(liveStats?.recent_balls ?? [], currentLegalBalls);
+  const chasing = hasInningsStarted && isSecondInnings && targetRuns > 0;
+  const needed = Math.max(0, targetRuns - currentTotalScore);
+  const remaining = Math.max(0, matchData.overs_limit * 6 - currentLegalBalls);
+  const showPad = canUpdateScore && hasInningsStarted && !isCurrentInningsOver;
+  const syncText = isCooldown ? "Saving…" : !online || liveQuery.fetchStatus === "paused" ? "Offline" : liveQuery.isError ? "Score unavailable" : liveQuery.isFetching ? "Checking score…" : liveQuery.isSuccess ? "Synced" : "Connecting…";
+  const needsAssignments = !activeStriker || (!isSoloBattingActive && !activeNonStriker) || !activeBowler;
+  const assignmentsOpen = needsAssignments || showAssignments;
+  const editablePlayers = showPad && <div className="score-selection">
+    <CustomDropdown label="Striker" placeholder="Choose striker" value={activeStriker?.id ?? ""} options={batterOptions.filter((p) => p.id !== activeNonStriker?.id)} onChange={(id) => setActiveStriker(battingSquad.find((p) => p.id === id) ?? null)}/>
+    {!isSoloBattingActive && <CustomDropdown label="Non-striker" placeholder="Choose non-striker" value={activeNonStriker?.id ?? ""} options={batterOptions.filter((p) => p.id !== activeStriker?.id)} onChange={(id) => setActiveNonStriker(battingSquad.find((p) => p.id === id) ?? null)}/>}
+    <CustomDropdown label="Bowler" placeholder="Choose bowler" value={activeBowler?.id ?? ""} options={bowlerOptions} onChange={(id) => setActiveBowler(bowlingSquad.find((p) => p.id === id) ?? null)}/>
+  </div>;
 
-  const canUpdateScore =
-    user?.id &&
-    (user.id === matchData.created_by || user.id === matchData.umpire_id);
-  const showPlayerSelection = canUpdateScore && !isCurrentInningsOver;
-
-  const activeBowlerId = activeBowler?.id || liveStats?.bowler_id;
-  const currentBowlerStats = getActiveBowlerStats(activeBowlerId);
-
-  return (
-    <div className="min-h-screen bg-background pb-8 relative">
-      <FullScreenEvent
-        eventType={currentEvent}
-        onComplete={() => setEventQueue((prev) => prev.slice(1))}
-      />
-
-      <DeclareModal
-        isOpen={isDeclareModalOpen}
-        score={currentTotalScore}
-        wickets={currentWickets}
-        overs={oversDisplay}
-        onConfirm={confirmDeclare}
-        onCancel={() => setIsDeclareModalOpen(false)}
-      />
-
-      <div className="sticky top-0 z-50 bg-background/95 backdrop-blur-md px-4 py-4 flex items-center justify-between border-b border-border">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2 bg-card border border-border rounded-full text-foreground hover:bg-border transition-colors"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <h1 className="text-xl font-bold text-foreground">Live Match</h1>
-        </div>
-        {canUpdateScore && hasInningsStarted && !isCurrentInningsOver && (
-          <button
-            onClick={() => setIsDeclareModalOpen(true)}
-            className="flex items-center gap-2 text-xs font-bold bg-red-900/40 text-red-400 border border-red-900/50 px-3 py-1.5 rounded-lg hover:bg-red-900/60 transition-colors"
-          >
-            <AlertOctagon className="w-4 h-4" /> Declare
-          </button>
-        )}
-      </div>
-
-      <ScoreHeader
-        battingTeam={
-          liveStats?.batting_team_id === matchData?.team_a_id
-            ? matchData?.team_a_name
-            : matchData?.team_b_name || "TBA"
-        }
-        score={liveStats?.current_score || 0}
-        wickets={liveStats?.wickets || 0}
-        overs={oversDisplay}
-        target={liveStats?.target_runs || 0}
-        oversLimit={matchData?.overs_limit || 0}
-        legalBalls={liveStats?.legal_balls || 0}
-      />
-
-      <div className="px-4 mt-4 space-y-4">
-        {!isCurrentInningsOver &&
-        matchData.status !== "completed" &&
-        hasInningsStarted ? (
-          <>
-            {showPlayerSelection && (
-              <div className="mb-4 bg-card p-3.5 rounded-2xl border border-border shadow-sm animate-fade-in text-left">
-                <div className="flex justify-between items-center mb-3 px-1">
-                  <div className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">
-                    Active Players
-                  </div>
-                  {isSoloBattingActive && (
-                    <div className="text-[10px] bg-primary/20 text-primary px-2 py-0.5 rounded font-black uppercase tracking-wider">
-                      Solo Batting
-                    </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div
-                    className={`min-w-0 ${isSoloBattingActive ? "col-span-2" : ""}`}
-                  >
-                    <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1 px-1">
-                      Striker
-                    </div>
-                    <CustomDropdown
-                      placeholder="Select..." label="Striker"
-                      value={activeStriker?.id || ""}
-                      options={batterOptions.filter(
-                        (o) => o.id !== activeNonStriker?.id,
-                      )}
-                      onChange={(val) =>
-                        setActiveStriker(
-                          battingSquad.find((p) => p.id === val) || null,
-                        )
-                      }
-                    />
-                  </div>
-                  {!isSoloBattingActive && (
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1 px-1 truncate">
-                        Non-Striker
-                      </div>
-                      <CustomDropdown
-                        placeholder="Select..." label="Non-striker"
-                        value={activeNonStriker?.id || ""}
-                        options={batterOptions.filter(
-                          (o) => o.id !== activeStriker?.id,
-                        )}
-                        onChange={(val) =>
-                          setActiveNonStriker(
-                            battingSquad.find((p) => p.id === val) || null,
-                          )
-                        }
-                      />
-                    </div>
-                  )}
-                  <div className="col-span-2 min-w-0">
-                    <div className="text-[10px] text-destructive/80 uppercase tracking-wider mb-1 px-1">
-                      Bowler
-                    </div>
-                    <CustomDropdown
-                      placeholder="Select Bowler..."
-                      value={activeBowler?.id || liveStats?.bowler_id || ""}
-                      options={bowlerOptions}
-                      onChange={(val) =>
-                        setActiveBowler(
-                          bowlingSquad.find((p) => p.id === val) || null,
-                        )
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <PlayerStats
-              strikerName={
-                activeStriker?.name || liveStats?.striker_name || "Pick Striker"
-              }
-              strikerRuns={getBatterStats(activeStriker?.id).runs}
-              strikerBalls={getBatterStats(activeStriker?.id).balls}
-              nonStrikerName={
-                isSoloBattingActive
-                  ? "Solo Batting"
-                  : activeNonStriker?.name ||
-                    liveStats?.non_striker_name ||
-                    "Pick Non-Striker"
-              }
-              nonStrikerRuns={
-                isSoloBattingActive
-                  ? 0
-                  : getBatterStats(activeNonStriker?.id).runs
-              }
-              nonStrikerBalls={
-                isSoloBattingActive
-                  ? 0
-                  : getBatterStats(activeNonStriker?.id).balls
-              }
-              bowlerName={
-                activeBowler?.name || liveStats?.bowler_name || "Pick Bowler"
-              }
-              bowlerRuns={currentBowlerStats.runs}
-              bowlerWickets={currentBowlerStats.wickets}
-              bowlerBalls={currentBowlerStats.balls}
-              partnershipRuns={liveStats?.partnership_runs || 0}
-              partnershipBalls={liveStats?.partnership_balls || 0}
-            />
-
-            <OverTimeline
-              recentBalls={(liveStats?.recent_balls || []).map(
-                formatTimelineBall,
-              )}
-            />
-
-            {canUpdateScore ? (
-              <div className="mt-6 animate-fade-in">
-                {showWicketForm ? (
-                  <WicketForm
-                    availableFielders={bowlingSquad.filter(
-                      (p) =>
-                        String(p.id) !== String(activeStriker?.id) &&
-                        String(p.id) !== String(activeNonStriker?.id),
-                    )}
-                    onSubmit={handleWicketSubmit}
-                    onCancel={() => setShowWicketForm(false)}
-                    isSoloBattingActive={isSoloBattingActive}
-                    modifier={modifier}
-                    isFreeHit={isFreeHit}
-                  />
-                ) : showRetireForm ? (
-                  <div className="bg-card border border-border rounded-2xl p-5 shadow-lg animate-fade-in text-center">
-                    <h3 className="text-sm font-black text-foreground uppercase tracking-wider flex items-center justify-center gap-2 mb-4">
-                      <UserX className="w-5 h-5 text-muted-foreground" /> Retire
-                      Batter
-                    </h3>
-                    <div className="flex gap-3 mb-4">
-                      <button
-                        onClick={() => {
-                          setActiveStriker(null);
-                          setShowRetireForm(false);
-                        }}
-                        className="flex-1 py-4 rounded-xl bg-primary/10 text-primary border border-primary/30 font-bold uppercase tracking-wider text-xs active:scale-95 transition-transform hover:bg-primary/20"
-                      >
-                        Striker
-                      </button>
-                      {!isSoloBattingActive && (
-                        <button
-                          onClick={() => {
-                            setActiveNonStriker(null);
-                            setShowRetireForm(false);
-                          }}
-                          className="flex-1 py-4 rounded-xl bg-primary/10 text-primary border border-primary/30 font-bold uppercase tracking-wider text-xs active:scale-95 transition-transform hover:bg-primary/20"
-                        >
-                          Non-Striker
-                        </button>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => setShowRetireForm(false)}
-                      className="w-full py-3 rounded-xl bg-background border border-border text-muted-foreground font-bold uppercase tracking-wider text-xs active:scale-95 transition-transform hover:bg-border/50"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <ScoringPad
-                    onScore={handleBall}
-                    modifier={modifier}
-                    setModifier={setModifier}
-                    isFreeHit={isFreeHit}
-                    onComplete={() => setIsDeclareModalOpen(true)}
-                    onRetire={() => setShowRetireForm(true)}
-                    onUndo={handleUndo}
-                    isCooldown={isCooldown}
-                  />
-                )}
-              </div>
-            ) : (
-              <div className="mt-8 p-6 bg-card border border-border rounded-2xl text-center">
-                <Lock className="w-6 h-6 text-primary mx-auto mb-3" />
-                <h3 className="text-foreground">Read-Only View</h3>
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="mt-6 animate-fade-in">
-            {!hasInningsStarted && matchData.status !== "completed" ? (
-              <div className="bg-card p-6 rounded-3xl border border-border shadow-lg text-center flex items-center justify-center min-h-50">
-                <button
-                  onClick={handleStartInnings}
-                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xl py-6 rounded-2xl shadow-md transition-transform active:scale-95"
-                >
-                  START 1ST INNINGS
-                </button>
-              </div>
-            ) : matchData.status === "completed" ? (
-              <div className="bg-card p-8 rounded-3xl border-2 border-primary/30 text-center shadow-xl flex flex-col items-center justify-center min-h-50">
-                <h2 className="text-3xl font-black text-primary mb-3 uppercase tracking-widest">
-                  Match Over
-                </h2>
-                <p className="text-muted-foreground font-medium mb-6">
-                  This match has been finalized and stats are saved.
-                </p>
-                {canUpdateScore && (
-                  <button
-                    onClick={handleUndo}
-                    disabled={isCooldown}
-                    className="bg-background border border-border text-muted-foreground hover:text-foreground py-4 px-8 rounded-2xl font-bold text-sm w-full shadow-sm transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
-                  >
-                    <RotateCcw className="w-4 h-4" /> UNDO LAST BALL
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div
-                className={`bg-card p-8 rounded-3xl border-2 text-center shadow-xl flex flex-col items-center justify-center min-h-50 ${
-                  isSecondInnings ? "border-primary/50" : "border-warning/50"
-                }`}
-              >
-                <h2
-                  className={`text-3xl font-black mb-2 uppercase tracking-widest ${
-                    isSecondInnings ? "text-primary" : "text-warning"
-                  }`}
-                >
-                  {isSecondInnings ? "Match Completed" : "Innings Break"}
-                </h2>
-                <p className="text-muted-foreground mb-8 font-medium">
-                  {isSecondInnings
-                    ? "The chase is over. Click below to finalize and save the match stats."
-                    : "Players are resting. Click below when ready to resume."}
-                </p>
-
-                {canUpdateScore && (
-                  <div className="flex flex-col gap-3 w-full">
-                    {!isSecondInnings ? (
-                      <button
-                        onClick={handleStartInnings}
-                        className="bg-primary text-primary-foreground py-5 px-8 rounded-2xl font-black text-lg w-full shadow-lg transition-transform active:scale-95"
-                      >
-                        START 2ND INNINGS
-                      </button>
-                    ) : (
-                      <button
-                        onClick={handleFinalizeMatch}
-                        className="bg-destructive hover:bg-destructive/90 transition-all text-destructive-foreground py-5 px-8 rounded-2xl font-black text-lg w-full shadow-lg active:scale-95"
-                      >
-                        FINALIZE MATCH
-                      </button>
-                    )}
-                    <button
-                      onClick={handleUndo}
-                      disabled={isCooldown}
-                      className="bg-background border border-border text-muted-foreground hover:text-foreground py-4 px-8 rounded-2xl font-bold text-sm w-full shadow-sm transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50 mt-2"
-                    >
-                      <RotateCcw className="w-4 h-4" /> UNDO LAST BALL
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+  return <main className="product-page score-console" data-pad={showPad}>
+    <FullScreenEvent event={event} onComplete={advance}/>
+    <DeclareModal isOpen={isDeclareModalOpen} score={currentTotalScore} wickets={currentWickets} overs={oversDisplay} onConfirm={confirmDeclare} onCancel={() => setIsDeclareModalOpen(false)}/>
+    <header className="score-toolbar">
+      <button className="product-button" aria-label="Back to match" onClick={() => navigate("/match/" + matchId)}><ChevronLeft size={19}/></button>
+      <div><h1>Live scoring</h1><small role="status" data-synced={syncText === "Synced"}>{syncText}</small></div>
+      {canUpdateScore && hasInningsStarted && <details className="score-menu"><summary aria-label="Match controls">Controls <ChevronDown size={14}/></summary><div>
+        {!isCurrentInningsOver && <button onClick={() => { rememberSheetTrigger(); setShowRetireForm(true); }} disabled={syncing}>Retire batter</button>}
+        {!isCurrentInningsOver && <button onClick={() => setIsDeclareModalOpen(true)} disabled={syncing}>End innings</button>}
+      </div></details>}
+    </header>
+    <div className="score-desktop">
+      <div>
+        <section className="product-board score-board" aria-label="Scoreboard">
+          <div className="score-board-top"><span className="product-kicker">{matchData.status === "completed" ? "Final score" : hasInningsStarted ? (isSecondInnings ? "Second innings" : "First innings") : "Before play"}</span><span>{matchData.overs_limit}-over match</span></div>
+          <h2>{hasInningsStarted ? teamName : matchData.team_a_name + " vs " + matchData.team_b_name}</h2>
+          <div className="score-board-main"><strong>{hasInningsStarted ? currentTotalScore + "/" + currentWickets : "—"}</strong><div><span>{hasInningsStarted ? overs + "." + ballsInOver + " / " + matchData.overs_limit + " overs" : "Innings not started"}</span>{hasInningsStarted && currentLegalBalls > 0 && <span>Run rate {(currentTotalScore * 6 / currentLegalBalls).toFixed(2)}</span>}</div></div>
+          {chasing && <div className="score-chase"><strong>{needed} needed off {remaining} balls</strong><span>Target {targetRuns}{remaining > 0 ? " · Required rate " + (needed * 6 / remaining).toFixed(2) : ""}</span><progress aria-label="Chase progress" max={targetRuns} value={Math.min(currentTotalScore, targetRuns)}/></div>}
+        </section>
+        {liveQuery.isError && <ProductState title="Could not synchronize the score" detail="Refresh the score before recording a delivery." retry={() => void refetchLiveStats()}/>}
+        {hasInningsStarted && <section className="product-section score-field" aria-label="Players on the field">
+          <div className="product-section-head"><h2>At the crease</h2>{isSoloBattingActive && <small>Solo batting</small>}</div>
+          <div className="score-batters">
+            <div><small>Striker</small><strong>{activeStriker?.name || liveStats?.striker_name || "Unassigned"}</strong><span>{activeStriker || liveStats?.striker_id ? getBatterStats(activeStriker?.id || liveStats?.striker_id).runs + " (" + getBatterStats(activeStriker?.id || liveStats?.striker_id).balls + ")" : "—"}</span></div>
+            {!isSoloBattingActive && <div><small>Non-striker</small><strong>{activeNonStriker?.name || liveStats?.non_striker_name || "Unassigned"}</strong><span>{activeNonStriker || liveStats?.non_striker_id ? getBatterStats(activeNonStriker?.id || liveStats?.non_striker_id).runs + " (" + getBatterStats(activeNonStriker?.id || liveStats?.non_striker_id).balls + ")" : "—"}</span></div>}
           </div>
-        )}
+          <div className="score-bowler"><span><small>Bowler</small><strong>{activeBowler?.name || liveStats?.bowler_name || "Unassigned"}</strong></span><strong>{activeBowler || liveStats?.bowler_id ? currentBowlerStats.wickets + "/" + currentBowlerStats.runs + " · " + Math.floor(currentBowlerStats.balls / 6) + "." + currentBowlerStats.balls % 6 + " ov" : "—"}</strong></div>
+          {showPad && <div className="score-player-control"><button className="product-link" type="button" aria-expanded={assignmentsOpen} onClick={() => setShowAssignments(!showAssignments)}>Assign active players</button>{assignmentsOpen && <fieldset disabled={syncing}>{editablePlayers}</fieldset>}</div>}
+        </section>}
+      </div>
+      <div className="score-side">
+        {hasInningsStarted && <section className="product-section"><h2>Current over</h2><OverTimeline recentBalls={deliveryTimeline.map(formatTimelineBall)}/></section>}
+        {showPad && <div className="score-pad-position"><ScoringPad onScore={handleBall} modifier={modifier} setModifier={setModifier} isFreeHit={isFreeHit} onUndo={() => void handleUndo()} isCooldown={syncing}/></div>}
+        {!canUpdateScore && <section className="product-section"><Lock size={18}/><h2>Read-only match</h2><ProductLink to={"/match/" + matchId}>Open match centre</ProductLink></section>}
+        {canUpdateScore && !showPad && <section className="product-section score-end-stage">
+          <h2>{!hasInningsStarted ? "Start play" : isSecondInnings ? "Chase finished" : "Innings break"}</h2>
+          {!hasInningsStarted && (!matchData.toss_winner_team_id || !matchData.toss_decision) ? <p>Toss details are needed before scoring can start.</p> :
+            hasInningsStarted && isSecondInnings ? <button className="product-button product-button--primary" onClick={() => { rememberSheetTrigger(); setConfirmFinal(true); }} disabled={syncing}>Finalize match</button> :
+            <button className="product-button product-button--primary" onClick={() => void handleStartInnings()} disabled={syncing || liveQuery.isPending}>{isPreparingSecondInnings ? "Start second innings" : "Start first innings"}</button>}
+          {hasInningsStarted && <button className="product-button" onClick={() => void handleUndo()} disabled={syncing}>Undo ball</button>}
+        </section>}
       </div>
     </div>
-  );
+    <Dialog.Root open={showWicketForm || showRetireForm} onOpenChange={(open) => { if (!open && !isCooldown) { setShowWicketForm(false); setShowRetireForm(false); } }}>
+      <Dialog.Portal><Dialog.Overlay className="product-overlay"/><Dialog.Content className="product-dialog score-sheet" onCloseAutoFocus={restoreSheetFocus}>
+        <Dialog.Title>{showWicketForm ? "Record a wicket" : "Retire batter"}</Dialog.Title><Dialog.Description>{showWicketForm ? "Choose the dismissal and confirm the delivery." : "Select the batter to leave the crease."}</Dialog.Description>
+        {showWicketForm ? <fieldset disabled={syncing}><WicketForm availableFielders={bowlingSquad.filter((p) => p.id !== activeStriker?.id && p.id !== activeNonStriker?.id)} onSubmit={handleWicketSubmit} onCancel={() => setShowWicketForm(false)} isSoloBattingActive={!!isSoloBattingActive} modifier={modifier} isFreeHit={isFreeHit}/></fieldset> :
+          <div className="product-actions"><button className="product-button" onClick={() => { setActiveStriker(null); setShowRetireForm(false); }}>Striker</button>{!isSoloBattingActive && <button className="product-button" onClick={() => { setActiveNonStriker(null); setShowRetireForm(false); }}>Non-striker</button>}<Dialog.Close className="product-button">Cancel</Dialog.Close></div>}
+      </Dialog.Content></Dialog.Portal>
+    </Dialog.Root>
+    <AlertDialog.Root open={confirmFinal} onOpenChange={(open) => { if (!isCooldown) setConfirmFinal(open); }}>
+      <AlertDialog.Portal><AlertDialog.Overlay className="product-overlay"/><AlertDialog.Content className="product-dialog score-sheet" onCloseAutoFocus={restoreSheetFocus}>
+        <CircleAlert size={22}/><AlertDialog.Title>Finalize this match?</AlertDialog.Title><AlertDialog.Description>This saves the result and career statistics. Scoring and undo will close.</AlertDialog.Description>
+        <div className="product-actions"><AlertDialog.Cancel className="product-button" disabled={isCooldown}>Cancel</AlertDialog.Cancel><button className="product-button product-button--primary" disabled={syncing} onClick={() => void handleFinalizeMatch()}>{isCooldown ? "Finalizing…" : "Finalize match"}</button></div>
+      </AlertDialog.Content></AlertDialog.Portal>
+    </AlertDialog.Root>
+  </main>;
 };
 
 export default LiveScoring;

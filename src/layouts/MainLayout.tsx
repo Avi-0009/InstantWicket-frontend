@@ -6,14 +6,17 @@ import RouteLoading from "@/components/common/RouteLoading";
 import { MobileNavigation } from "@/components/navigation/MobileNavigation";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useNavigationPreference } from "@/store/useNavigationPreference";
+import { usePlayerStats } from "@/hooks/usePlayerQueries";
 import { getInitials } from "@/utils/helpers";
 import "@/styles/matchday.css";
 import "@/styles/mobile-navigation.css";
+import "@/styles/product.css";
 
 const destinations = [
   { label: "Home", path: "/", icon: House },
   { label: "Matches", path: "/matches", icon: Trophy },
   { label: "Players", path: "/players", icon: Users },
+  { label: "Profile", path: "/profile", icon: CircleUserRound },
 ] as const;
 
 export default function MainLayout() {
@@ -21,14 +24,18 @@ export default function MainLayout() {
   const navigationStyle = useNavigationPreference((state) => state.style);
   const { pathname } = useLocation();
   const accountPath = profile ? "/settings" : "/auth";
-  const accountLabel = profile ? "Profile" : "Sign in";
+  const accountLabel = profile ? "Settings" : "Sign in";
+  const { data: ownPlayer } = usePlayerStats(profile?.id);
+  const publicProfile = pathname.startsWith("/player_stats/");
+  const profileIdentifier = pathname.split("/")[2];
+  const ownProfile = publicProfile && !!ownPlayer && (profileIdentifier === ownPlayer.id || profileIdentifier === profile?.id);
   const accountIcon = profile
     ? <span className="court-avatar" aria-hidden="true">{getInitials(profile.name)}</span>
     : <CircleUserRound aria-hidden="true" size={18} />;
 
   function navItem({ label, path, icon: Icon }: (typeof destinations)[number]) {
     const relatedPage = (path === "/matches" && pathname.startsWith("/match/")) ||
-      (path === "/players" && pathname.startsWith("/player_stats/"));
+      (path === "/players" && publicProfile && !ownProfile) || (path === "/profile" && ownProfile);
     return (
       <Link key={path} to={path} className="court-nav-link"
         aria-current={relatedPage ? "location" : pathname === path ? "page" : undefined}>
@@ -71,7 +78,7 @@ export default function MainLayout() {
         </Suspense>
       </div>
 
-      <MobileNavigation style={navigationStyle} pathname={pathname} initials={profile ? getInitials(profile.name) : undefined} />
+      <MobileNavigation style={navigationStyle} pathname={pathname} ownProfile={ownProfile} initials={profile ? getInitials(profile.name) : undefined} />
     </div>
   );
 }

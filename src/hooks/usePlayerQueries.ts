@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../Api/Auth";
 import type {
   PlayerMatchSummary,
@@ -7,7 +7,7 @@ import type {
 
 export interface PlayerStats {
   id: string;
-  user_id: string;
+  user_id?: string;
   name: string;
   phone_no?: string;
   batting_style?: string;
@@ -50,10 +50,12 @@ export const fetchAllPlayerStatsApi = async (): Promise<PlayerStats[]> => {
 
 export const searchPlayerStatsApi = async (
   query: string,
+  publicOnly = false,
 ): Promise<PlayerSearchResult[]> => {
   // Encode, or a name containing & or # truncates the query server-side.
   const response = await api.get("/player_stats/search", {
     params: { q: query },
+    ...(publicOnly ? { headers: { Authorization: false } } : {}),
   });
   return response.data.players || [];
 };
@@ -74,9 +76,10 @@ export const fetchPlayerStatsByIdApi = async (
 export const fetchPlayerMatchesApi = async (
   playerId: string,
   limit = 20,
+  page = 1,
 ): Promise<PlayerMatchSummary[]> => {
   const response = await api.get(`/player_stats/${playerId}/matches`, {
-    params: { limit },
+    params: { limit, page },
   });
   return response.data.matches || [];
 };
@@ -91,17 +94,18 @@ export const addGuestApi = async (payload: {
 
 // --- TANSTACK HOOKS ---
 
-export const useAllPlayerStats = () =>
+export const useAllPlayerStats = (enabled = true) =>
   useQuery({
     queryKey: ["allPlayerStats"],
+    enabled,
     queryFn: fetchAllPlayerStatsApi,
     staleTime: 60_000,
   });
 
-export const useSearchPlayerStats = (searchQuery: string) =>
+export const useSearchPlayerStats = (searchQuery: string, publicOnly = false) =>
   useQuery({
-    queryKey: ["searchPlayerStats", searchQuery],
-    queryFn: () => searchPlayerStatsApi(searchQuery),
+    queryKey: ["searchPlayerStats", searchQuery, publicOnly],
+    queryFn: () => searchPlayerStatsApi(searchQuery, publicOnly),
     enabled: searchQuery.length > 0,
     staleTime: 30_000,
   });
@@ -118,6 +122,16 @@ export const usePlayerMatches = (playerId: string | undefined, limit = 20) =>
   useQuery({
     queryKey: ["playerMatches", playerId, limit],
     queryFn: () => fetchPlayerMatchesApi(playerId as string, limit),
+    enabled: !!playerId,
+    staleTime: 30_000,
+  });
+
+export const usePlayerHistory = (playerId: string | undefined, limit = 12) =>
+  useInfiniteQuery({
+    queryKey: ["playerHistory", playerId, limit],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => fetchPlayerMatchesApi(playerId!, limit, pageParam),
+    getNextPageParam: (rows, pages) => rows.length === limit ? pages.length + 1 : undefined,
     enabled: !!playerId,
     staleTime: 30_000,
   });

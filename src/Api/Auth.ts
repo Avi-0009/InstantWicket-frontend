@@ -21,7 +21,7 @@ api.interceptors.request.use((config) => {
   // Read from the store rather than a captured value so a token refreshed in
   // another tab is picked up on the next request.
   const token = useAuthStore.getState().token;
-  if (token) {
+  if (token && config.headers.Authorization !== false) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -39,7 +39,8 @@ api.interceptors.response.use(
         logout();
         // Full navigation, since interceptors live outside the router.
         if (window.location.pathname !== "/auth") {
-          window.location.assign("/auth?expired=1");
+          const next = window.location.pathname + window.location.search;
+          window.location.assign("/auth?" + new URLSearchParams({ expired: "1", next }));
         }
       }
     }

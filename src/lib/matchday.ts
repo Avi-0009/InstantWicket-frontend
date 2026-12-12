@@ -23,6 +23,7 @@ export function isUnderway(match: Match) {
 export function statusLabel(match: Match) {
   if (match.status === "completed") return "Final";
   if (match.status === "abandoned") return "Abandoned";
+  if (match.status === null) return "Status unavailable";
   return isUnderway(match) ? "Live" : "Not started";
 }
 
@@ -31,7 +32,7 @@ export function matchTeams(match: Match, live?: LiveScoreboard | null): MatchTea
   // Use the toss and stored chase target to identify a genuine zero at the crease.
   const playingTeams = [match.team_a_id, match.team_b_id];
   const tossWinner = match.toss_winner_team_id;
-  const knowBattingOrder = playingTeams.includes(tossWinner) && !!match.toss_decision;
+  const knowBattingOrder = !!tossWinner && playingTeams.includes(tossWinner) && !!match.toss_decision;
   const firstBatting = !knowBattingOrder ? null : match.toss_decision === "bat"
     ? tossWinner : playingTeams.find((id) => id !== tossWinner);
   const target = live ? live.target_runs : match.target;
@@ -46,7 +47,7 @@ export function matchTeams(match: Match, live?: LiveScoreboard | null): MatchTea
     }
     return {
       ...team,
-      hasInnings: bothStarted || [team.runs, team.wickets, team.balls].some((value) => value !== null && value > 0) ||
+      hasInnings: (team.runs !== null && (team.id === match.team_a_id ? match.team_b_score : match.team_a_score) === null) || bothStarted || [team.runs, team.wickets, team.balls].some((value) => value !== null && value > 0) ||
         (!live && isUnderway(match) && team.id === firstBatting),
     };
   });

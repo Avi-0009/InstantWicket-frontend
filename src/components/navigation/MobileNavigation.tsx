@@ -8,12 +8,12 @@ const destinations = [
   { name: "Matches", to: "/matches", icon: Trophy },
   { name: "Create", to: "/new-match", icon: Plus },
   { name: "Players", to: "/players", icon: UsersRound },
-  { name: "Profile", to: "/settings", icon: CircleUserRound },
+  { name: "Profile", to: "/profile", icon: CircleUserRound },
 ] as const;
 
-function activeItem(pathname: string) {
+function activeItem(pathname: string, ownProfile: boolean) {
   if (pathname.startsWith("/match/") || pathname.startsWith("/matches/")) return 1;
-  if (pathname.startsWith("/player_stats/")) return 3;
+  if (pathname.startsWith("/player_stats/")) return ownProfile ? 4 : 3;
   return destinations.findIndex(({ to }) => to === pathname);
 }
 
@@ -33,12 +33,13 @@ function DockGlyph({ item, style, initials }: {
   );
 }
 
-export function MobileNavigation({ style, pathname, initials }: {
+export function MobileNavigation({ style, pathname, initials, ownProfile = false }: {
   style: NavigationStyle;
   pathname: string;
+  ownProfile?: boolean;
   initials?: string;
 }) {
-  const index = activeItem(pathname);
+  const index = activeItem(pathname, ownProfile);
   const reducedMotion = useReducedMotion();
 
   return (
@@ -58,7 +59,7 @@ export function MobileNavigation({ style, pathname, initials }: {
         {destinations.map((item, i) => (
           <Link
             key={item.name}
-            to={item.name === "Profile" && !initials ? "/auth" : item.to}
+            to={item.to}
             className="mm-dock-item"
             data-create={item.name === "Create"}
             aria-label={item.name}

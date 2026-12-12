@@ -1,182 +1,45 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  Search,
-  ChevronLeft,
-  ChevronRight,
-  Activity,
-  User,
-} from "lucide-react";
-import { getInitials } from "../utils/helpers";
-import {
-  useAllPlayerStats,
-  useSearchPlayerStats,
-} from "../hooks/usePlayerQueries";
-import { useDebounce } from "../hooks/useDebounce";
-import type { PlayerSearchResult } from "../types/api";
-import type { PlayerStats } from "../hooks/usePlayerQueries";
+import { ArrowUpRight, Search } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ProductHeading, ProductState } from "@/components/common/ProductUI";
+import { useDebounce } from "@/hooks/useDebounce";
+import { useOnline } from "@/hooks/useOnline";
+import { useAllPlayerStats, useSearchPlayerStats } from "@/hooks/usePlayerQueries";
+import { recorded } from "@/lib/playerRecords";
+import { getInitials } from "@/utils/helpers";
 
-/**
- * The list is fed by two endpoints with slightly different shapes: search
- * returns `player_id`, the full listing returns `id`. This union keeps both
- * honest instead of erasing the difference with `any`.
- */
-type ListedPlayer = PlayerStats | PlayerSearchResult;
-
-const playerKey = (player: ListedPlayer): string =>
-  "player_id" in player ? player.player_id : player.id;
-
-const playerRuns = (player: ListedPlayer): number =>
-  player.career_runs ?? 0;
-
-/**
- * Playing styles only come back from the full listing; the search endpoint
- * returns a trimmed projection. Falls back to a neutral label so search
- * results do not render an empty subtitle.
- */
-const playerStyle = (player: ListedPlayer): string => {
-  if (!("batting_style" in player)) return "Stats";
-  const batting = player.batting_style ?? "";
-  const bowling = player.bowling_style ?? "";
-  if (!batting && !bowling) return "Stats";
-  return bowling ? `${batting} • ${bowling}`.trim() : batting;
-};
-
-const PlayersListPage = () => {
-  const navigate = useNavigate();
-
-  const [currentPage, setCurrentPage] = useState(1);
-  const [searchQuery, setSearchQuery] = useState("");
-  const itemsPerPage = 10; // Exactly 10 per page as requested
-
-  const debouncedSearch = useDebounce(searchQuery, 300);
-  const isSearching = debouncedSearch.length > 0;
-
-  // Fetch both queries (TanStack is smart enough to cache and handle them)
-  const { data: allStats, isLoading: isLoadingAll } = useAllPlayerStats();
-  const { data: searchResults, isLoading: isLoadingSearch } =
-    useSearchPlayerStats(debouncedSearch);
-
-  // Determine which data array to use based on if the user is typing
-  const activeData = isSearching ? searchResults : allStats;
-  const isLoading = isSearching ? isLoadingSearch : isLoadingAll;
-
-  // Frontend Pagination Logic
-  const safeData: ListedPlayer[] = activeData ?? [];
-  const totalPages = Math.ceil(safeData.length / itemsPerPage) || 1;
-  const currentPlayers = safeData.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
-  );
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-    setCurrentPage(1); // Reset to page 1 on new search
-  };
-
-  const handlePlayerClick = (player: ListedPlayer) => {
-    navigate(`/player_stats/${playerKey(player)}`);
-  };
-
-  return (
-    <main className="p-4 md:p-6 max-w-4xl mx-auto w-full pb-24 bg-background min-h-screen">
-      {/* HEADER */}
-      <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={() => navigate("/")}
-          className="p-2 bg-card border border-border rounded-full hover:bg-card-hover hover:border-primary/50 transition-all shadow-lg text-foreground"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <h1 className="text-[28px] font-bold text-foreground">Players</h1>
-      </div>
-
-      {/* SEARCH BAR */}
-      <div className="relative mb-6">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={handleSearchChange}
-          placeholder="Search players by name..."
-          className="w-full bg-card border border-border text-foreground rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-primary/50 transition-colors placeholder:text-border"
-        />
-      </div>
-
-      {/* PLAYERS LIST GRID */}
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-primary">
-          <Activity className="w-8 h-8 animate-spin mb-4" />
-          <p className="text-sm font-bold animate-pulse">Fetching Players...</p>
-        </div>
-      ) : currentPlayers.length === 0 ? (
-        <div className="text-center py-20 bg-card border border-border rounded-xl">
-          <p className="text-muted-foreground font-bold">No players found.</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
-          {currentPlayers.map((player, index) => {
-            const displayName = player.name || "Unknown Player";
-            const runs = playerRuns(player);
-            const uniqueKey = playerKey(player) || index;
-
-            return (
-              <div
-                key={uniqueKey}
-                onClick={() => handlePlayerClick(player)}
-                className="bg-card border border-border p-4 rounded-xl flex items-center justify-between cursor-pointer hover:border-primary/50 hover:bg-card-hover transition-all shadow-lg group"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold border border-primary/20 group-hover:bg-primary group-hover:text-background transition-colors">
-                    {/* Get Initials now works because we have the actual name */}
-                    {player.name ? (
-                      getInitials(player.name)
-                    ) : (
-                      <User className="w-5 h-5" />
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-foreground">{displayName}</h3>
-                    <p className="text-xs text-muted-foreground capitalize mt-0.5">
-                      {playerStyle(player)}
-                      <span className="ml-1 text-primary font-bold">
-                        | {runs} Runs
-                      </span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* FRONTEND PAGINATION (10 per page) */}
-      {!isLoading && safeData.length > 0 && (
-        <div className="flex items-center justify-center gap-2 mt-8">
-          <button
-            onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-            disabled={currentPage === 1}
-            className="w-10 h-10 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-border hover:text-foreground disabled:opacity-50 transition-colors"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <span className="text-foreground text-sm font-medium px-4">
-            Page {currentPage} of {totalPages}
-          </span>
-          <button
-            onClick={() =>
-              setCurrentPage((prev) => Math.min(prev + 1, totalPages))
-            }
-            disabled={currentPage === totalPages}
-            className="w-10 h-10 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-border hover:text-foreground disabled:opacity-50 transition-colors"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-      )}
-    </main>
-  );
-};
-
-export default PlayersListPage;
+const pageSize = 12;
+export default function PlayerListPage() {
+  const [input, setInput] = useState("");
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState("career_runs");
+  const query = useDebounce(input.trim(), 300);
+  const all = useAllPlayerStats(!query);
+  const search = useSearchPlayerStats(query, true);
+  const current = query ? search : all;
+  const online = useOnline();
+  const rows = [...(current.data ?? [])].sort((a, b) => {
+    if (sort === "name") return a.name.localeCompare(b.name);
+    const aSort = sort === "career_wickets" ? a.career_wickets : a.career_runs;
+    const bSort = sort === "career_wickets" ? b.career_wickets : b.career_runs;
+    return (bSort ?? -1) - (aSort ?? -1) || a.name.localeCompare(b.name);
+  });
+  const max = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, max);
+  return <main className="product-page directory-page">
+    <ProductHeading section="Playing" title="Players" description="Discover cricket profiles and recorded career figures."/>
+    <div className="fixture-tools"><label className="directory-search"><Search size={16} aria-hidden="true"/><input className="product-search" type="search" placeholder="Find a player by name" aria-label="Find a player by name" value={input} maxLength={60} onChange={(e) => {setInput(e.target.value);setPage(1);}}/></label>
+    <select className="product-search directory-sort" aria-label="Sort players" value={sort} onChange={(e) => {setSort(e.target.value);setPage(1);}}><option value="career_runs">Most runs</option><option value="career_wickets">Most wickets</option><option value="name">Name A–Z</option></select></div>
+    <div className="directory-caption" role="status">{!online ? "Offline · Showing saved players when available" : query ? "Name search · Up to 10 results from the server" : "Career directory"}</div>
+    {current.isPending ? <ProductState title={online ? "Loading players" : "No saved players"} busy={online}/> : current.isError ? <ProductState title="Players unavailable" retry={() => void current.refetch()}/> :
+    !rows.length ? <ProductState title={query ? "No players found" : "No players recorded"} detail={query ? "Try a different name." : undefined}/> :
+    <ul className="player-directory">{rows.slice((currentPage-1)*pageSize,currentPage*pageSize).map((row) => {
+      const styles = "id" in row ? [row.batting_style,row.bowling_style].filter(Boolean).join(" · ") : "";
+      return <li key={"id" in row ? row.id : row.player_id}><Link to={"/player_stats/" + ("id" in row ? row.id : row.player_id)}>
+        <span className="broadcast-mark" aria-hidden="true">{getInitials(row.name)}</span><span className="player-directory-name"><strong>{row.name}</strong>{styles && <small>{styles}</small>}</span>
+        <dl><div><dt>Runs</dt><dd>{recorded(row.career_runs)}</dd></div><div><dt>Wkts</dt><dd>{recorded(row.career_wickets)}</dd></div>{("career_matches" in row) && <div><dt>Mat</dt><dd>{recorded(row.career_matches)}</dd></div>}</dl><ArrowUpRight size={15} aria-hidden="true"/>
+      </Link></li>;
+    })}</ul>}
+    {max > 1 && <nav className="product-actions directory-pagination" aria-label="Player pages"><button className="product-button" disabled={currentPage === 1} onClick={() => setPage(currentPage-1)}>Previous</button><span>Page {currentPage} of {max}</span><button className="product-button" disabled={currentPage === max} onClick={() => setPage(currentPage+1)}>Next</button></nav>}
+  </main>;
+}

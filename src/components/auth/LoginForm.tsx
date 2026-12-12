@@ -7,11 +7,12 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { useAuthStore } from "../../store/useAuthStore";
 import { Login } from "../../Api/Auth";
 import { notify } from "@/lib/notifications";
+import { authReturnPath } from "@/lib/authReturn";
 import { getApiError } from "../../utils/apiError";
 
 interface LoginFormProps {
@@ -41,6 +42,7 @@ const getInitials = (name: string) => {
 
 const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login } = useAuthStore();
 
   // --- Login State ---
@@ -97,7 +99,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         data.token,
       );
       notify.success("Logged in successfully!");
-      navigate("/");
+      navigate(authReturnPath(searchParams.get("next")), { replace: true });
     } catch (err) {
       setLoginError(getApiError(err, "Invalid credentials."));
       notify.error("Failed to login, Please try again!");

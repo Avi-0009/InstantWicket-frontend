@@ -1,11 +1,12 @@
 import { Suspense, lazy } from "react";
-import { BrowserRouter, Routes, Route, NavLink, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
 import Notifications from "@/components/common/Notifications";
 import RouteLoading from "@/components/common/RouteLoading";
 import MainLayout from "./layouts/MainLayout";
 import Dashboard from "./pages/Dashboard";
 import AuthPage from "./pages/AuthPage";
+import { ProductLink } from "@/components/common/ProductUI";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 
 /**
@@ -21,15 +22,11 @@ const PlayersListPage = lazy(() => import("./pages/PlayerListPage"));
 const MatchesListPage = lazy(() => import("./pages/MatchesListPage"));
 const MatchDetailsPage = lazy(() => import("./pages/MatchDetailsPage"));
 const NewMatchPage = lazy(() => import("./pages/NewMatchPage"));
+const MotionReview = import.meta.env.DEV ? lazy(() => import("./pages/MotionReview")) : null;
 
-// Extracted a small fallback component to utilize NavLink instead of Navigate redirect
+
 const NotFoundFallback = () => (
-  <main className="mx-auto grid min-h-[65vh] max-w-md content-center justify-items-start gap-4 p-6">
-    <h1 className="text-4xl font-bold">Page not found</h1>
-    <NavLink to="/" className="font-semibold text-accent-ink underline underline-offset-4">
-      Back to home
-    </NavLink>
-  </main>
+  <main className="product-page not-found"><section className="product-board"><div className="product-kicker">InstantWicket · 404</div><h1>Off the pitch</h1><p>We could not find this page. Return to Matchday or pick up a live match.</p></section><div className="product-actions"><ProductLink to="/">Back to Matchday</ProductLink><ProductLink to="/matches">Browse matches</ProductLink></div></main>
 );
 
 const App = () => {
@@ -44,8 +41,10 @@ const App = () => {
               <Route path="/" element={<Dashboard />} />
               <Route path="/players" element={<PlayersListPage />} />
               <Route path="/player_stats/:id" element={<PlayerStatsPage />} />
+              <Route path="/profile" element={<ProtectedRoute><PlayerStatsPage personal /></ProtectedRoute>} />
               <Route path="/matches" element={<MatchesListPage />} />
               <Route path="/match/:id" element={<MatchDetailsPage />} />
+              <Route path="*" element={<NotFoundFallback />} />
 
               {/* PROTECTED ROUTE WITH NAVBAR (Settings) */}
               <Route
@@ -60,6 +59,7 @@ const App = () => {
 
             {/* PUBLIC ROUTE (Auth/Login) */}
             <Route path="/auth" element={<AuthPage />} />
+            {MotionReview && <Route path="/__review/motion" element={<MotionReview />} />}
 
             {/* PROTECTED ROUTES WITHOUT NAVBAR (Full Screen Actions) */}
             <Route
@@ -89,8 +89,6 @@ const App = () => {
               }
             />
 
-            {/* Fallback for unknown routes using NavLink */}
-            <Route path="*" element={<NotFoundFallback />} />
           </Routes>
         </Suspense>
       </MotionConfig>

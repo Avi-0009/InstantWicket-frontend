@@ -12,27 +12,27 @@ export interface MatchPlayer {
   id: string;
   team_id: string;
   name: string;
-  is_common_player: boolean;
-  is_captain: boolean;
-  is_wicket_keeper: boolean;
-  is_retired: boolean;
-  returned_to_play: boolean;
+  is_common_player: boolean | null;
+  is_captain: boolean | null;
+  is_wicket_keeper: boolean | null;
+  is_retired: boolean | null;
+  returned_to_play: boolean | null;
 }
 
 export interface Match {
   id: string;
   team_a_id: string;
   team_a_name: string;
-  team_a_players: MatchPlayer[];
+  team_a_players: MatchPlayer[] | null;
   team_b_id: string;
   team_b_name: string;
-  team_b_players: MatchPlayer[];
-  toss_winner_team_id: string;
-  toss_decision: "bat" | "bowl" | "";
-  allow_common_player: boolean;
-  allow_solo_batting: boolean;
+  team_b_players: MatchPlayer[] | null;
+  toss_winner_team_id: string | null;
+  toss_decision: "bat" | "bowl" | "" | null;
+  allow_common_player: boolean | null;
+  allow_solo_batting: boolean | null;
   overs_limit: number;
-  status: MatchStatus;
+  status: MatchStatus | null;
   winner_team_id: string | null;
   man_of_match: string | null;
   worst_player: string | null;
@@ -114,10 +114,10 @@ export interface PlayerMatchSummary {
 
 export interface PlayerSearchResult {
   player_id: string;
-  user_id: string;
+  user_id?: string;
   name: string;
   /** Masked by the API to the last four digits. */
-  phone_no: string;
+  phone_no?: string;
   career_runs: number;
   career_wickets: number;
 }
@@ -145,5 +145,5 @@ export interface LiveScoreboard {
   bowler_wickets: number;
   partnership_runs: number;
   partnership_balls: number;
-  recent_balls: string[];
+  recent_balls: string[] | null;
 }

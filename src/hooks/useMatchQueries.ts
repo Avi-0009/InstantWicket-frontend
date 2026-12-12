@@ -36,7 +36,7 @@ export const useMatches = (
 
 export const useMatchLive = (matchId: string | undefined, refetchInterval: number | false) =>
   useQuery({
-    queryKey: ["matchday-live", matchId],
+    queryKey: ["liveScoreboard", matchId],
     enabled: !!matchId,
     refetchInterval,
     queryFn: async ({ signal }) => {
@@ -56,4 +56,5 @@ export const useSingleMatch = (matchId: string) =>
     queryKey: ["match", matchId],
     queryFn: () => fetchSingleMatchApi(matchId),
     enabled: !!matchId,
+    refetchInterval: (query) => query.state.data?.status === "ongoing" && document.visibilityState === "visible" ? 10000 : false,
   });
