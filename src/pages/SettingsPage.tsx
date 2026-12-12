@@ -2,6 +2,9 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Dialog } from "radix-ui";
+import { useQuery } from "@tanstack/react-query";
+import { useEmailAuth } from "@/Api/EmailAuth";
+import type { AuthSession } from "@/Api/EmailAuth";
 import { ChevronRight, CircleUserRound, LogOut, Shield, X } from "lucide-react";
 import { api, Logout } from "@/Api/Auth";
 import { ProductHeading, ProductLink } from "@/components/common/ProductUI";
@@ -17,6 +20,12 @@ const bowling = ["None", "Right Arm Fast", "Right Arm Medium", "Right Arm Offbre
 export default function SettingsPage() {
   const { user, setUser, logout } = useAuthStore();
   const profile = usePlayerStats(user?.id);
+  const emailAuth = useEmailAuth();
+  const ownAccount = useQuery({
+    queryKey: ["authAccount", user?.id],
+    enabled: !!user?.id && emailAuth.data === true,
+    queryFn: async () => (await api.get<{ user: AuthSession["user"] }>("/auth/profile")).data.user,
+  });
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const editing = params.has("edit");
@@ -65,7 +74,8 @@ export default function SettingsPage() {
               </form>
             </Dialog.Content></Dialog.Portal>
           </Dialog.Root>
-          <div className="settings-row"><Shield aria-hidden="true"/><span><strong>Password recovery</strong><small>Temporarily unavailable</small></span></div>
+          {emailAuth.data && <div className="settings-row"><Shield aria-hidden="true"/><span><strong>Verified email</strong><small className="break-all">{ownAccount.isError ? "Could not load verification status" : ownAccount.data?.email_verified_at ? ownAccount.data.email : ownAccount.isPending ? "Loading account…" : "Email verification required"}</small></span></div>}
+          <div className="settings-row"><Shield aria-hidden="true"/><span><strong>Password recovery</strong><small>{emailAuth.data ? "Available through your verified email" : "Temporarily unavailable"}</small></span></div>
         </section>
         <section className="product-section"><h2>Support</h2><p>InstantWicket · Cricket scoring and match centre</p><Link className="product-link" to="/matches">Browse match centre</Link><button className="settings-row settings-signout" onClick={() => void signOut()} disabled={leaving}><LogOut aria-hidden="true"/><span>{leaving ? "Signing out…" : "Sign out"}</span></button></section>
       </div>

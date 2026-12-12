@@ -9,8 +9,12 @@ import {
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
+import { isAxiosError } from "axios";
 import { useAuthStore } from "../../store/useAuthStore";
 import { Login } from "../../Api/Auth";
+import { loginSecure } from "@/Api/EmailAuth";
+import type { AuthSession, Enrollment } from "@/Api/EmailAuth";
+import type { AuthFlow } from "@/lib/emailVerification";
 import { notify } from "@/lib/notifications";
 import { authReturnPath } from "@/lib/authReturn";
 import { getApiError } from "../../utils/apiError";
@@ -18,6 +22,9 @@ import { getApiError } from "../../utils/apiError";
 interface LoginFormProps {
   isSignUp: boolean;
   setIsSignUp: (val: boolean) => void;
+  emailEnabled: boolean;
+  ready: boolean;
+  onFlow: (flow: AuthFlow) => void;
 }
 
 // 🔥 1. Define Zod Schemas for Phone and Password
@@ -40,7 +47,7 @@ const getInitials = (name: string) => {
   return name.substring(0, 2).toUpperCase();
 };
 
-const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
+const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: LoginFormProps) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { login } = useAuthStore();
@@ -55,6 +62,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
   const [isForgotMode, setIsForgotMode] = useState(false);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (emailEnabled) { setLoginPhone(e.target.value.slice(0, 254)); return; }
     let val = e.target.value.replace(/\D/g, "");
     if (val.startsWith("0")) {
       val = val.slice(1);
@@ -70,22 +78,22 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
     setLoginError("");
 
     // 🔥 Validate Phone
-    const phoneValidation = phoneSchema.safeParse(loginPhone);
-    if (!phoneValidation.success) {
-      setLoginError(phoneValidation.error.issues[0].message);
+    if (!ready || isLoggingIn) return;
+    const identifier = loginPhone.trim();
+    if (emailEnabled ? !identifier : !phoneSchema.safeParse(identifier).success) {
+      setLoginError(emailEnabled ? "Enter your email address or phone number." : "Enter a valid 10-digit phone number.");
       return;
     }
-
-    // 🔥 Validate Password
-    const passwordValidation = passwordSchema.safeParse(loginPassword);
-    if (!passwordValidation.success) {
-      setLoginError(passwordValidation.error.issues[0].message);
+    if (emailEnabled ? !loginPassword || new TextEncoder().encode(loginPassword).length > 72 : !passwordSchema.safeParse(loginPassword).success) {
+      setLoginError("Enter a valid password.");
       return;
     }
 
     try {
       setIsLoggingIn(true);
-      const data = await Login(loginPhone, loginPassword);
+      const data: AuthSession | Enrollment = emailEnabled ? await loginSecure(identifier, loginPassword) : await Login(identifier, loginPassword);
+      setLoginPassword("");
+      if ("enrollment_token" in data) { onFlow({ step: "enrollment", pending: data }); return; }
       login(
         {
           id: data.user.id,
@@ -101,7 +109,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
       notify.success("Logged in successfully!");
       navigate(authReturnPath(searchParams.get("next")), { replace: true });
     } catch (err) {
-      setLoginError(getApiError(err, "Invalid credentials."));
+      setLoginError(isAxiosError(err) && err.response?.status === 401 ? "Invalid credentials or too many attempts." : getApiError(err, "Could not sign in."));
       notify.error("Failed to login, Please try again!");
     } finally {
       setIsLoggingIn(false);
@@ -162,12 +170,13 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         <div className="relative">
           <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
-            type="tel"
+            type={emailEnabled ? "text" : "tel"}
+                autoComplete="username"
             required
             value={loginPhone}
             onChange={handlePhoneChange}
-            aria-label="Phone number"
-                placeholder="Phone Number"
+            aria-label={emailEnabled ? "Email or phone number" : "Phone number"}
+                placeholder={emailEnabled ? "Email or phone number" : "Phone Number"}
             className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
           />
         </div>
@@ -208,7 +217,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         {/* Sign In Button */}
         <button
           type="submit"
-          disabled={isLoggingIn}
+          disabled={!ready || isLoggingIn}
           className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 w-full mt-2"
         >
           {isLoggingIn ? "Signing In..." : "Sign In"}{" "}
@@ -220,7 +229,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
       <div className="mt-6 flex justify-center">
         <button
           type="button"
-          onClick={() => setIsForgotMode(true)}
+          onClick={() => { if (emailEnabled) onFlow({ step: "request" }); else setIsForgotMode(true); }}
           className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors hover:underline underline-offset-4"
         >
           Forgot password?
