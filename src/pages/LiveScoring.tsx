@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { isAxiosError } from "axios";
+import type { DeliveryReceipt } from "@/types/analytics";
 import "@/styles/score-console.css";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronDown, CircleAlert, Lock } from "lucide-react";
@@ -28,6 +30,9 @@ export interface Player {
 }
 
 interface LiveStats {
+  innings_status?: string;
+  innings_no?: number;
+  next_free_hit?: boolean | null;
   innings_id: string;
   batting_team_id: string;
   bowling_team_id: string;
@@ -66,6 +71,8 @@ interface ScorecardItem {
 }
 
 interface BallPayload {
+  request_id: string;
+  boundary_runs: number;
   match_id: string;
   innings_id: string;
   over_number: number;
@@ -83,6 +90,23 @@ interface BallPayload {
   fielder_id?: string;
   partnership_runs?: number;
   partnership_balls?: number;
+}
+
+function readPendingDelivery(matchId: string | undefined): BallPayload | null {
+  if (!matchId) return null;
+  try {
+    const raw = sessionStorage.getItem("instantwicket-delivery-" + matchId);
+    const delivery = raw ? JSON.parse(raw) as BallPayload : null;
+    return delivery?.match_id === matchId && typeof delivery.request_id === "string" ? delivery : null;
+  } catch { return null; }
+}
+
+function rememberPendingDelivery(matchId: string, delivery: BallPayload | null) {
+  try {
+    const key = "instantwicket-delivery-" + matchId;
+    if (delivery) sessionStorage.setItem(key, JSON.stringify(delivery));
+    else sessionStorage.removeItem(key);
+  } catch { /* The in-memory lock remains available when browser storage is restricted. */ }
 }
 
 const LiveScoring = () => {
@@ -117,7 +141,14 @@ const LiveScoring = () => {
   const [previousBowlerId, setPreviousBowlerId] = useState<string | null>(null);
 
   const [isDeclareModalOpen, setIsDeclareModalOpen] = useState(false);
-  const [isInningsDeclared, setIsInningsDeclared] = useState(false);
+  const [legacyInningsDeclared, setIsInningsDeclared] = useState(false);
+  const [pending, setPending] = useState(() => ({ matchId, delivery: readPendingDelivery(matchId) }));
+  if (pending.matchId !== matchId) setPending({ matchId, delivery: readPendingDelivery(matchId) });
+  const pendingDelivery = pending.matchId === matchId ? pending.delivery : null;
+  const setPendingDelivery = (delivery: BallPayload | null) => {
+    if (matchId) rememberPendingDelivery(matchId, delivery);
+    setPending({ matchId, delivery });
+  };
   const [showWicketForm, setShowWicketForm] = useState(false);
   const [showRetireForm, setShowRetireForm] = useState(false);
 
@@ -152,7 +183,8 @@ const LiveScoring = () => {
   });
   const liveStats = liveQuery.data?.innings_id ? liveQuery.data : null;
   const { refetch: refetchLiveStats } = liveQuery;
-  const isFreeHit = freeHitFromRecent(liveStats?.recent_balls ?? []);
+  const isInningsDeclared = liveStats?.innings_status ? liveStats.innings_status === "completed" : legacyInningsDeclared;
+  const isFreeHit = liveStats?.next_free_hit ?? freeHitFromRecent(liveStats?.recent_balls ?? []);
 
   const { data: scorecard = [] } = useQuery({
     queryKey: ["scorecard", matchId],
@@ -225,11 +257,9 @@ const LiveScoring = () => {
         : teamAId;
 
   const targetRuns = liveStats?.target_runs ?? 0;
-  const isSecondInnings =
+  const isSecondInnings = liveStats?.innings_no !== undefined ? liveStats.innings_no === 2 :
     targetRuns > 0 ||
-    (liveStats?.batting_team_id &&
-      expectedFirstInningsTeamId &&
-      liveStats.batting_team_id !== expectedFirstInningsTeamId);
+    (liveStats?.batting_team_id && expectedFirstInningsTeamId && liveStats.batting_team_id !== expectedFirstInningsTeamId);
 
   const activeBattersCount = isSecondInnings
     ? tossWinnerBatting
@@ -398,9 +428,9 @@ const LiveScoring = () => {
   };
 
   const canUpdateScore = !!matchData && canScore(matchData, user?.id);
-  const syncing = isCooldown || !online || liveQuery.isPending || liveQuery.fetchStatus === "paused" || liveQuery.isError;
-  function beginMutation() {
-    if (mutationLock.current || !canUpdateScore || !online || liveQuery.isPending || liveQuery.fetchStatus === "paused" || liveQuery.isError) return false;
+  const syncing = !!pendingDelivery || isCooldown || !online || liveQuery.isPending || liveQuery.fetchStatus === "paused" || liveQuery.isError;
+  function beginMutation(reconciling = false) {
+    if ((pendingDelivery && !reconciling) || mutationLock.current || !canUpdateScore || !online || liveQuery.isPending || liveQuery.fetchStatus === "paused" || liveQuery.isError) return false;
     mutationLock.current = true;
     setIsCooldown(true);
     return true;
@@ -445,7 +475,7 @@ const LiveScoring = () => {
     } finally { finishMutation(); }
   };
 
-  const handleBall = (runs: number, isWicket: boolean = false) => {
+  const handleBall = (runs: number, isWicket = false, boundary = false) => {
     if (!hasInningsStarted) return notify.error("Innings has not started yet!");
     if (isCurrentInningsOver)
       return notify.error("The innings is already over!");
@@ -461,7 +491,7 @@ const LiveScoring = () => {
       setShowWicketForm(true);
       return;
     }
-    executeBallApi(runs, false, undefined, undefined, undefined);
+    void executeBallApi(runs, false, undefined, undefined, undefined, boundary);
   };
 
   const handleWicketSubmit = (
@@ -487,6 +517,7 @@ const LiveScoring = () => {
     wicketType?: string,
     outPlayerId?: string,
     fielderId?: string,
+    boundary = false,
   ) => {
     if (!liveStats || !matchId || !beginMutation()) return;
 
@@ -525,6 +556,8 @@ const LiveScoring = () => {
       (liveStats.partnership_balls || 0) + (isLegal ? 1 : 0);
 
     const payload: BallPayload = {
+      request_id: crypto.randomUUID(),
+      boundary_runs: boundary ? runsFromBat : 0,
       match_id: matchId,
       innings_id: liveStats.innings_id,
       over_number: overs,
@@ -546,8 +579,10 @@ const LiveScoring = () => {
     if (fielderId) payload.fielder_id = fielderId;
 
     try {
-      await api.post("/scoring/ball", payload);
-      enqueue(confirmedDeliveryEvents(runsFromBat, isWicket, extraType, isFreeHit));
+      if (liveStats.innings_status) rememberPendingDelivery(matchId, payload);
+      const { data } = await api.post<{ receipt?: DeliveryReceipt }>("/scoring/ball", payload);
+      rememberPendingDelivery(matchId, null);
+      if (!data.receipt?.undone && !data.receipt?.replayed) enqueue(confirmedDeliveryEvents(payload.boundary_runs, isWicket, extraType, isFreeHit));
       setModifier(null);
       if (isWicket) setShowWicketForm(false);
       await refetchLiveStats();
@@ -557,9 +592,45 @@ const LiveScoring = () => {
     } catch (err) {
       // The API now returns 409 with a reason (innings over, side all out)
       // rather than a bare 500, so show what it said.
-      notify.apiError(err, "Delivery unconfirmed. Refresh the score before trying again.");
+      if (liveStats.innings_status && (!isAxiosError(err) || !err.response || err.response.status >= 500)) {
+        setPendingDelivery(payload);
+        notify.warning("Delivery unconfirmed. Check its status before scoring again.");
+      } else {
+        rememberPendingDelivery(matchId, null);
+        notify.apiError(err, "Delivery unconfirmed. Refresh the score before trying again.");
+      }
       await refetchLiveStats();
       setHasSynced(false);
+    } finally { finishMutation(); }
+  };
+
+  const reconcileDelivery = async (resubmit: boolean) => {
+    if (!pendingDelivery || !beginMutation(true)) return;
+    try {
+      const receipt = resubmit ?
+        (await api.post<{receipt: DeliveryReceipt}>("/scoring/ball", pendingDelivery)).data.receipt :
+        (await api.get<DeliveryReceipt>("/scoring/innings/" + pendingDelivery.innings_id + "/requests/" + pendingDelivery.request_id)).data;
+      if (!receipt?.delivery_id) return;
+      setPendingDelivery(null);
+      setModifier(null);
+      setShowWicketForm(false);
+      const refreshed = await refetchLiveStats();
+      setHasSynced(false);
+      void queryClient.invalidateQueries({ queryKey: ["scorecard", matchId] });
+      notify.success(receipt.undone ? "The delivery was recorded and subsequently undone." : "The delivery is recorded.");
+      if (resubmit && !receipt.replayed && !receipt.undone) {
+        enqueue(confirmedDeliveryEvents(pendingDelivery.boundary_runs, pendingDelivery.is_wicket, pendingDelivery.extra_type, isFreeHit));
+      }
+      if (refreshed.isError) notify.warning("Live score could not be refreshed.");
+    } catch (err) {
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      if (status === 404 && !resubmit) notify.info("The server has no receipt yet. You can check again or resend the same request safely.");
+      else if (status === 409) {
+        await refetchLiveStats();
+        setPendingDelivery(null);
+        setHasSynced(false);
+        notify.apiError(err, "The delivery could not be applied to the current score.");
+      } else notify.apiError(err, "Could not verify the delivery yet.");
     } finally { finishMutation(); }
   };
 
@@ -596,7 +667,7 @@ const LiveScoring = () => {
   const needed = Math.max(0, targetRuns - currentTotalScore);
   const remaining = Math.max(0, matchData.overs_limit * 6 - currentLegalBalls);
   const showPad = canUpdateScore && hasInningsStarted && !isCurrentInningsOver;
-  const syncText = isCooldown ? "Saving…" : !online || liveQuery.fetchStatus === "paused" ? "Offline" : liveQuery.isError ? "Score unavailable" : liveQuery.isFetching ? "Checking score…" : liveQuery.isSuccess ? "Synced" : "Connecting…";
+  const syncText = pendingDelivery ? "Delivery unconfirmed" : isCooldown ? "Saving…" : !online || liveQuery.fetchStatus === "paused" ? "Offline" : liveQuery.isError ? "Score unavailable" : liveQuery.isFetching ? "Checking score…" : liveQuery.isSuccess ? "Synced" : "Connecting…";
   const needsAssignments = !activeStriker || (!isSoloBattingActive && !activeNonStriker) || !activeBowler;
   const assignmentsOpen = needsAssignments || showAssignments;
   const editablePlayers = showPad && <div className="score-selection">
@@ -637,6 +708,14 @@ const LiveScoring = () => {
       </div>
       <div className="score-side">
         {hasInningsStarted && <section className="product-section"><h2>Current over</h2><OverTimeline recentBalls={deliveryTimeline.map(formatTimelineBall)}/></section>}
+        {canUpdateScore && pendingDelivery && <section className="product-section" aria-label="Unconfirmed delivery">
+          <h2>Check the last delivery</h2>
+          <p>Confirm whether the server recorded the delivery before entering another one.</p>
+          <div className="product-actions">
+            <button type="button" className="product-button product-button--primary" onClick={() => void reconcileDelivery(false)} disabled={isCooldown || !online}>Check delivery</button>
+            <button type="button" className="product-button" onClick={() => void reconcileDelivery(true)} disabled={isCooldown || !online}>Resend same delivery</button>
+          </div>
+        </section>}
         {showPad && <div className="score-pad-position"><ScoringPad onScore={handleBall} modifier={modifier} setModifier={setModifier} isFreeHit={isFreeHit} onUndo={() => void handleUndo()} isCooldown={syncing}/></div>}
         {!canUpdateScore && <section className="product-section"><Lock size={18}/><h2>Read-only match</h2><ProductLink to={"/match/" + matchId}>Open match centre</ProductLink></section>}
         {canUpdateScore && !showPad && <section className="product-section score-end-stage">
@@ -648,7 +727,7 @@ const LiveScoring = () => {
         </section>}
       </div>
     </div>
-    <Dialog.Root open={showWicketForm || showRetireForm} onOpenChange={(open) => { if (!open && !isCooldown) { setShowWicketForm(false); setShowRetireForm(false); } }}>
+    <Dialog.Root open={!pendingDelivery && (showWicketForm || showRetireForm)} onOpenChange={(open) => { if (!open && !isCooldown) { setShowWicketForm(false); setShowRetireForm(false); } }}>
       <Dialog.Portal><Dialog.Overlay className="product-overlay"/><Dialog.Content className="product-dialog score-sheet" onCloseAutoFocus={restoreSheetFocus}>
         <Dialog.Title>{showWicketForm ? "Record a wicket" : "Retire batter"}</Dialog.Title><Dialog.Description>{showWicketForm ? "Choose the dismissal and confirm the delivery." : "Select the batter to leave the crease."}</Dialog.Description>
         {showWicketForm ? <fieldset disabled={syncing}><WicketForm availableFielders={bowlingSquad.filter((p) => p.id !== activeStriker?.id && p.id !== activeNonStriker?.id)} onSubmit={handleWicketSubmit} onCancel={() => setShowWicketForm(false)} isSoloBattingActive={!!isSoloBattingActive} modifier={modifier} isFreeHit={isFreeHit}/></fieldset> :

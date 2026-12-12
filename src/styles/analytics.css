@@ -1,0 +1,75 @@
+.cricket-analytics {
+  --graph-ink: #181818;
+  --graph-grey: #676767;
+  --graph-wicket: #a12e45;
+  --graph-yellow: #ffff00;
+  --graph-yellow-edge: #696955;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+[data-theme="midnight-stadium"] .cricket-analytics {
+  --graph-ink: #f4f4f4;
+  --graph-grey: #aaaaaa;
+  --graph-wicket: #ff8e9e;
+  --graph-yellow-edge: #ffff00;
+}
+.cricket-analytics .product-section { min-width: 0; margin: 0; }
+.cricket-analytics-grid { display: grid; gap: 1rem; min-width: 0; }
+.cricket-analytics-grid > * { min-width: 0; }
+.cricket-chart { margin: 1rem 0 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.cricket-chart-svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.cricket-chart-svg text { fill: var(--muted-foreground); font-family: inherit; font-size: 10px; }
+.cricket-chart-svg .cricket-chart-unit { font-weight: 650; fill: var(--foreground); }
+.cricket-chart-grid { stroke: var(--border); stroke-width: 1; }
+.cricket-chart-focus { border-radius: .5rem; outline-offset: 3px; scroll-margin-block-end: calc(var(--mobile-nav-space) + .75rem); }
+.cricket-chart-legend { display: flex; gap: .4rem 1rem; flex-wrap: wrap; margin-bottom: .55rem; font-size: .78rem; }
+.cricket-chart-legend span { display: inline-flex; align-items: center; gap: .35rem; overflow-wrap: anywhere; }
+.cricket-chart-legend i { display: inline-block; inline-size: .95rem; block-size: .32rem; background: var(--series-fill); border: 1px solid var(--series-stroke); border-radius: 2px; flex: none; }
+.cricket-chart [data-tone="ink"] { --series-stroke: var(--graph-ink); --series-fill: var(--graph-ink); }
+.cricket-chart [data-tone="grey"] { --series-stroke: var(--graph-grey); --series-fill: var(--graph-grey); }
+.cricket-chart [data-tone="yellow"], .cricket-chart [data-highlight="true"] { --series-stroke: var(--graph-yellow-edge); --series-fill: var(--graph-yellow); }
+.cricket-chart [data-tone="wicket"] { --series-stroke: var(--graph-wicket); --series-fill: var(--graph-wicket); }
+.cricket-chart-line { fill: none; stroke: var(--series-stroke); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.cricket-chart [data-tone="yellow"] .cricket-chart-line { stroke-width: 3; }
+.cricket-chart-line[data-dashed="true"] { stroke-dasharray: 4 4; }
+.cricket-chart-bar, .cricket-chart-dot { fill: var(--series-fill); stroke: var(--series-stroke); }
+.cricket-chart-wicket { fill: var(--graph-wicket); stroke: var(--surface); stroke-width: 1; }
+.cricket-chart-crosshair { stroke: var(--graph-grey); stroke-dasharray: 3 4; }
+.cricket-chart-active { fill: var(--surface); stroke: var(--graph-ink); stroke-width: 2; }
+.cricket-chart-readout { min-height: 3.25rem; border-left: 3px solid var(--graph-yellow-edge); background: var(--surface-hover); border-radius: 0 .4rem .4rem 0; padding: .6rem .7rem; display: grid; gap: .15rem; font-size: .8rem; overflow-wrap: anywhere; }
+.cricket-chart-readout span, .cricket-chart-empty span { color: var(--muted-foreground); }
+.cricket-chart-empty { min-height: 5rem; display: grid; gap: .25rem; align-content: center; border-top: 1px solid var(--border); margin-top: .75rem; font-size: .88rem; }
+.cricket-chart-table-toggle { min-height: 44px; margin-top: .25rem; font-size: .78rem; }
+.cricket-analytics .product-segments { margin: .6rem 0; }
+.cricket-coverage { padding: .55rem .75rem; border-inline-start: 3px solid var(--control-border); background: var(--surface-hover); border-radius: 0 .35rem .35rem 0; font-size: .82rem; }
+.cricket-breakdown { margin-top: .75rem; font-variant-numeric: tabular-nums; }
+.cricket-breakdown-track { display: flex; height: .85rem; gap: 2px; border-radius: .3rem; overflow: hidden; background: var(--surface-hover); }
+.cricket-breakdown [data-band] { background: var(--band); border: 1px solid color-mix(in srgb, var(--graph-ink) 35%, transparent); min-width: 1px; }
+.cricket-breakdown [data-band="0"] { --band: #ffff00; }
+.cricket-breakdown [data-band="1"] { --band: var(--graph-ink); }
+.cricket-breakdown [data-band="2"] { --band: #848484; }
+.cricket-breakdown [data-band="3"] { --band: #bdbdbd; }
+.cricket-breakdown [data-band="4"] { --band: repeating-linear-gradient(45deg, #a0a0a0 0 3px, #616161 3px 6px); }
+.cricket-breakdown [data-band="5"] { --band: #555; }
+.cricket-breakdown [data-band="6"] { --band: #dedede; }
+.cricket-breakdown dl { margin: .35rem 0 0; }
+.cricket-breakdown dl > div { display: flex; justify-content: space-between; gap: .4rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.cricket-breakdown dt, .cricket-breakdown dd { display: flex; align-items: baseline; gap: .35rem; overflow-wrap: anywhere; }
+.cricket-breakdown dt i { display: inline-block; inline-size: .58rem; block-size: .58rem; flex: none; }
+.cricket-breakdown dd { margin: 0; text-align: end; font-weight: 650; }
+.cricket-breakdown dd small { color: var(--muted-foreground); font-weight: 400; }
+.cricket-partners, .cricket-falls, .cricket-commentary { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .65rem; }
+.cricket-partners > li { border-block-end: 1px solid var(--border); padding-block: .35rem .6rem; }
+.cricket-partners .cricket-breakdown dl > div { border: 0; padding: .2rem 0; }
+.cricket-falls > li, .cricket-commentary > li { display: grid; grid-template-columns: minmax(3.2rem, auto) minmax(0,1fr); gap: .65rem; align-items: start; padding: .55rem 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.cricket-falls small, .cricket-commentary small { display: block; color: var(--muted-foreground); }
+.cricket-chip { font-variant-numeric: tabular-nums; min-width: 2.4rem; text-align: center; background: var(--surface-hover); color: var(--foreground); padding: .18rem .3rem; border-radius: .25rem; border: 1px solid var(--border); font-weight: 700; }
+.cricket-chip[data-boundary="true"] { background: #ffff00; border-color: #777744; color: #111; }
+.cricket-chip[data-wicket="true"] { color: var(--graph-wicket); }
+.cricket-commentary-over { margin: 1rem 0 0; font-size: .95rem; }
+.cricket-history-filter { margin-block: .5rem; }
+@media (min-width: 64rem) {
+  .cricket-analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cricket-analytics-wide { grid-column: 1 / -1; }
+}

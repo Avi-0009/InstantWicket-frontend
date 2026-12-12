@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { hasBowled } from "@/lib/cricketFigures";
 import { ArrowUpRight, Share2 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ProductLink, ProductState } from "@/components/common/ProductUI";
@@ -9,6 +10,8 @@ import { useAuthStore } from "@/store/useAuthStore";
 import type { PlayerMatchSummary } from "@/types/api";
 import { getInitials, getOvers } from "@/utils/helpers";
 import { ratio, recorded, uniqueMatchHistory } from "@/lib/playerRecords";
+
+const PlayerPerformance = lazy(() => import("@/components/analytics/PlayerPerformance"));
 
 const sections = ["Overview", "Batting", "Bowling", "Fielding", "History"] as const;
 type Section = (typeof sections)[number];
@@ -29,24 +32,11 @@ function HistoryRows({ rows }: { rows: PlayerMatchSummary[] }) {
   return <ul className="career-history">{rows.map((m) => {
     const result = m.status === "completed" ? m.winner_team_id === m.team_a_id ? m.team_a_name + " won" : m.winner_team_id === m.team_b_id ? m.team_b_name + " won" : "Completed" : m.status === "ongoing" ? "Live" : m.status === "abandoned" ? "Abandoned" : "Status unavailable";
     return <li key={m.match_id}><Link to={"/match/" + m.match_id}>
-      <span><strong>{m.team_a_name} <small>vs</small> {m.team_b_name}</strong><small>{matchDate(m.created_at)} · {result}{m.is_mvp && m.status === "completed" ? " · Match MVP" : ""}</small></span>
-      <span className="career-history-figures"><strong>{m.has_batted ? recorded(m.runs_scored) + (!m.is_out && m.status === "completed" ? "*" : "") : "—"}</strong><small>{m.balls_bowled > 0 || m.wickets_taken > 0 || m.runs_conceded > 0 ? recorded(m.wickets_taken) + "/" + recorded(m.runs_conceded) : "—"}</small></span>
+      <span><strong>{m.team_a_name} <small>vs</small> {m.team_b_name}</strong><small>{matchDate(m.created_at)} · {result}{m.is_mvp && m.status === "completed" ? " · Match MVP" : ""}</small>{[m.catches,m.runouts,m.stumpings].every(Number.isFinite) && m.catches + m.runouts + m.stumpings > 0 && <small>{m.catches} catches · {m.runouts} run outs · {m.stumpings} stumpings</small>}</span>
+      <span className="career-history-figures"><strong>{m.has_batted ? recorded(m.runs_scored) + " (" + recorded(m.balls_played) + ")" : "—"}</strong><small>{m.balls_bowled > 0 || m.wickets_taken > 0 || m.runs_conceded > 0 ? recorded(m.wickets_taken) + "/" + recorded(m.runs_conceded) : "—"}</small></span>
       <ArrowUpRight size={16} aria-hidden="true"/>
     </Link></li>;
   })}</ul>;
-}
-
-function RecentForm({ history }: { history: PlayerMatchSummary[] }) {
-  const rows = history.filter((m) => m.has_batted && m.status === "completed").slice(0, 5).reverse();
-  if (!rows.length) return <ProductState title="No batting figures yet" detail="Completed matches with batting figures will appear here." />;
-  const best = Math.max(...rows.map((row) => row.runs_scored));
-  return <ol className="career-form" aria-label="Runs in up to five recent completed matches">
-    {rows.map((row) => <li key={row.match_id} data-best={row.runs_scored === best}>
-      <strong>{recorded(row.runs_scored)}{!row.is_out ? "*" : ""}</strong>
-      <span className="career-bar-track" aria-hidden="true"><i style={{ height: (best ? row.runs_scored / best * 100 : 0) + "%" }} /></span>
-      <small>{matchDate(row.created_at).replace(/, \d{4}$/, "")}</small>
-    </li>)}
-  </ol>;
 }
 
 function careerFigures(p: PlayerStats) {
@@ -56,10 +46,10 @@ function careerFigures(p: PlayerStats) {
   const average = ratio(p.career_runs, dismissals);
   const strike = ratio(p.career_runs, p.career_balls_faced, 100);
   return {
-    Overview: [["Batting average", average], ["Strike rate", strike], ["Highest score", recorded(p.career_highest_score)], ["Best bowling", best]] as Figure[],
-    Batting: [["Runs", recorded(p.career_runs)], ["Innings", recorded(p.career_innings_batted)], ["Average", average], ["Strike rate", strike], ["Highest score", recorded(p.career_highest_score)], ["Balls faced", recorded(p.career_balls_faced)], ["Fifties", recorded(p.career_fifties)], ["Hundreds", recorded(p.career_hundreds)], ["Fours", recorded(p.career_fours)], ["Sixes", recorded(p.career_sixes)], ["Not outs", recorded(p.career_not_outs)], ["Ducks", recorded(p.career_ducks)]] as Figure[],
-    Bowling: [["Wickets", recorded(p.career_wickets)], ["Economy", ratio(p.career_runs_conceded, p.career_balls_bowled, 6)], ["Average", ratio(p.career_runs_conceded, p.career_wickets)], ["Strike rate", ratio(p.career_balls_bowled, p.career_wickets)], ["Best figures", best], ["Maidens", recorded(p.career_maiden_overs)], ["Overs", typeof p.career_balls_bowled === "number" ? getOvers(p.career_balls_bowled) : "—"], ["Runs conceded", recorded(p.career_runs_conceded)]] as Figure[],
-    Fielding: [["Catches", recorded(p.career_catches)], ["Run outs", recorded(p.career_runouts)], ["Stumpings", recorded(p.career_stumpings)]] as Figure[],
+    Overview: [["Batting average", average], ["Strike rate", strike], ["Highest score", recorded(p.career_highest_score)], ["Best bowling", best], ["Economy", ratio(p.career_runs_conceded, p.career_balls_bowled, 6)], ["Match MVPs", recorded(p.career_mvps)]] as Figure[],
+    Batting: [["Runs", recorded(p.career_runs)], ["Innings", recorded(p.career_innings_batted)], ["Dismissals", recorded(dismissals)], ["Average", average], ["Strike rate", strike], ["Highest score", recorded(p.career_highest_score)], ["Balls faced", recorded(p.career_balls_faced)], ["Fifties", recorded(p.career_fifties)], ["Hundreds", recorded(p.career_hundreds)], ["Fours", recorded(p.career_fours)], ["Sixes", recorded(p.career_sixes)], ["Not outs", recorded(p.career_not_outs)], ["Ducks", recorded(p.career_ducks)]] as Figure[],
+    Bowling: [["Wickets", recorded(p.career_wickets)], ["Economy", ratio(p.career_runs_conceded, p.career_balls_bowled, 6)], ["Average", ratio(p.career_runs_conceded, p.career_wickets)], ["Strike rate", ratio(p.career_balls_bowled, p.career_wickets)], ["Best figures", best], ["Maidens", recorded(p.career_maiden_overs)], ["Legal balls", recorded(p.career_balls_bowled)], ["Overs", typeof p.career_balls_bowled === "number" ? getOvers(p.career_balls_bowled) : "—"], ["Runs conceded", recorded(p.career_runs_conceded)]] as Figure[],
+    Fielding: [["Catches", recorded(p.career_catches)], ["Run outs", recorded(p.career_runouts)], ["Stumpings", recorded(p.career_stumpings)], ["Recorded contributions", [p.career_catches,p.career_runouts,p.career_stumpings].every(Number.isFinite) ? recorded(p.career_catches + p.career_runouts + p.career_stumpings) : "—"]] as Figure[],
   };
 }
 
@@ -73,7 +63,9 @@ export default function PlayerStatsPage({ personal = false }: { personal?: boole
   const tab = selection.id === stats?.id ? selection.tab : "Overview";
   const owner = !!stats && stats.id === ownPlayer.data?.id;
   const history = usePlayerHistory(stats?.id);
+  const [historyFilter, setHistoryFilter] = useState("All");
   const rows = uniqueMatchHistory(history.data?.pages ?? []);
+  const displayed = historyFilter === "Batting" ? rows.filter((row) => row.has_batted) : historyFilter === "Bowling" ? rows.filter(hasBowled) : rows;
 
   if (!stats) return <main className="product-page">
     <ProductState title={player.isPending ? "Loading cricket profile" : "Cricket profile unavailable"}
@@ -95,14 +87,18 @@ export default function PlayerStatsPage({ personal = false }: { personal?: boole
     </header>
     <Figures values={[["Matches", recorded(stats.career_matches)], ["Runs", recorded(stats.career_runs)], ["Wickets", recorded(stats.career_wickets)]]} />
     <nav className="product-segments" aria-label="Career sections">{sections.map((section) => <button key={section} type="button" aria-pressed={tab === section} onClick={() => setSelection({ id: stats.id, tab: section })}>{section}</button>)}</nav>
-    {tab === "Overview" && <div className="career-overview">
-      <section className="product-section"><h2>Recent batting form</h2><p>Up to five recent completed matches with batting figures</p>{history.isPending ? <ProductState title="Loading batting figures" busy/> : history.isError && !rows.length ? <ProductState title="Figures unavailable" retry={() => void history.refetch()}/> : <RecentForm history={rows}/>}</section>
-      <section className="product-section"><h2>Career marks</h2><Figures values={figures.Overview}/></section>
-    </div>}
+    {tab === "Overview" && <section className="product-section"><h2>Career marks</h2><Figures values={figures.Overview}/></section>}
     {tab !== "History" && tab !== "Overview" && <section className="product-section"><h2>{tab} record</h2><Figures values={figures[tab]}/>{tab === "Batting" && <p>Batting average is runs per dismissal. Strike rate is runs per 100 balls faced.</p>}{tab === "Bowling" && <p>Economy is runs conceded per six legal balls. Average is runs per wicket and strike rate is balls per wicket.</p>}</section>}
+    {tab !== "History" && <Suspense fallback={<ProductState title="Loading cricket graphs" busy/>}>
+      {history.isPending ? <ProductState title="Loading performance records" busy/> : history.isError && !rows.length ?
+        <ProductState title="Performance records unavailable" retry={() => void history.refetch()}/> :
+        <PlayerPerformance key={stats.id} stats={stats} tab={tab} rows={rows} hasMore={!!history.hasNextPage} loadingMore={history.isFetchingNextPage} loadMore={() => void history.fetchNextPage()}/>}
+    </Suspense>}
     {(tab === "Overview" || tab === "History") && <section className="product-section">
       <div className="product-section-head"><h2>{tab === "Overview" ? "Recent matches" : "Match history"}</h2>{tab === "Overview" && rows.length > 0 && <button className="product-link" onClick={() => setSelection({ id: stats.id, tab: "History" })}>All history <ArrowUpRight size={15}/></button>}</div>
-      {history.isPending ? <ProductState title="Loading match history" busy/> : history.isError && !rows.length ? <ProductState title="History unavailable" retry={() => void history.refetch()}/> : <HistoryRows rows={tab === "Overview" ? rows.slice(0, 4) : rows}/>}
+      {tab === "History" && rows.length > 0 && <div className="product-segments cricket-history-filter" role="group" aria-label="Filter loaded match history">{["All", "Batting", "Bowling"].map((filter) => <button key={filter} type="button" aria-pressed={historyFilter === filter} onClick={() => setHistoryFilter(filter)}>{filter}</button>)}</div>}
+      {tab === "History" && historyFilter !== "All" && <p>Filtering the loaded match history.</p>}
+      {history.isPending ? <ProductState title="Loading match history" busy/> : history.isError && !rows.length ? <ProductState title="History unavailable" retry={() => void history.refetch()}/> : <HistoryRows rows={tab === "Overview" ? rows.slice(0, 4) : displayed}/>}
       {tab === "History" && history.hasNextPage && <button className="product-button product-more" onClick={() => void history.fetchNextPage()} disabled={history.isFetchingNextPage}>{history.isFetchingNextPage ? "Loading matches…" : history.isFetchNextPageError ? "Retry loading matches" : "Load more matches"}</button>}
     </section>}
   </main>;

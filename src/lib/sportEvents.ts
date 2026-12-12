@@ -1,5 +1,13 @@
 export type SportEvent = "4" | "6" | "WICKET" | "FREE_HIT";
-type Board = { innings_id: string; legal_balls: number; current_score: number; wickets: number; recent_balls?: string[] | null };
+type Board = {
+  latest_delivery_id?: string | null;
+  latest_delivery_seq?: number | null;
+  previous_delivery_id?: string | null;
+  latest_boundary?: number | null;
+  latest_wicket?: boolean | null;
+  latest_extra_type?: string | null;
+  next_free_hit?: boolean | null;
+  innings_id: string; legal_balls: number; current_score: number; wickets: number; recent_balls?: string[] | null };
 
 export function freeHitFromRecent(deliveries: string[]) {
   for (const token of deliveries.slice().reverse()) {
@@ -17,6 +25,14 @@ export function confirmedDeliveryEvents(batRuns: number, wicket: boolean, extra:
 }
 export function spectatorDeliveryEvents(before: Board | null, after: Board): SportEvent[] {
   if (!before || before.innings_id !== after.innings_id) return [];
+  if (after.latest_delivery_id !== undefined) {
+    if (!after.latest_delivery_id || before.latest_delivery_id === undefined ||
+        before.latest_delivery_id === after.latest_delivery_id ||
+        (before.latest_delivery_id ?? null) !== after.previous_delivery_id ||
+        (after.latest_delivery_seq ?? 0) <= (before.latest_delivery_seq ?? 0)) return [];
+    return confirmedDeliveryEvents(after.latest_boundary ?? 0, after.latest_wicket ?? false,
+      after.latest_extra_type ?? undefined, before.next_free_hit ?? freeHitFromRecent(before.recent_balls ?? []));
+  }
   const previous = before.recent_balls ?? [];
   const current = after.recent_balls ?? [];
   const tail = current.at(-1)?.toUpperCase().trim();

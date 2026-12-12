@@ -89,6 +89,9 @@ export interface ScorecardEntry {
 
 /** One row of a player's match history, from /player_stats/:id/matches. */
 export interface PlayerMatchSummary {
+  dismissals?: number;
+  fours?: number | null;
+  sixes?: number | null;
   match_id: string;
   status: MatchStatus;
   created_at: string | null;
@@ -123,6 +126,17 @@ export interface PlayerSearchResult {
 }
 
 export interface LiveScoreboard {
+  innings_status?: string;
+  completion_reason?: string | null;
+  innings_no?: number;
+  latest_delivery_id?: string | null;
+  latest_delivery_seq?: number | null;
+  previous_delivery_id?: string | null;
+  latest_boundary?: number | null;
+  latest_wicket?: boolean | null;
+  latest_extra_type?: string | null;
+  next_free_hit?: boolean | null;
+
   match_id: string;
   innings_id: string;
   batting_team_id: string;

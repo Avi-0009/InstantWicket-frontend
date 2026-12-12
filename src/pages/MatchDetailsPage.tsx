@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowUpRight, Share2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,9 +15,11 @@ import { currentOverDeliveries, spectatorDeliveryEvents } from "@/lib/sportEvent
 import { useAuthStore } from "@/store/useAuthStore";
 import { getOvers, getInitials } from "@/utils/helpers";
 import { recorded } from "@/lib/playerRecords";
-import type { LiveScoreboard, Match, ScorecardEntry } from "@/types/api";
+import type { LiveScoreboard, ScorecardEntry } from "@/types/api";
 
-const tabs = ["Overview", "Scorecard", "Analytics", "Squads"] as const;
+const MatchPerformance = lazy(() => import("@/components/analytics/MatchPerformance"));
+
+const tabs = ["Overview", "Scorecard", "Analytics", "Commentary", "Squads"] as const;
 type Tab = typeof tabs[number];
 
 function Scorecard({ entries, opponents, total, wickets, balls }: { entries: ScorecardEntry[]; opponents: ScorecardEntry[]; total: number | null; wickets: number | null; balls: number | null }) {
@@ -40,18 +42,6 @@ function Scorecard({ entries, opponents, total, wickets, balls }: { entries: Sco
       </tbody></table></div> : <ProductState title="No bowling figures recorded"/>}
     </section>
   </div>;
-}
-
-function RecordedAnalytics({ match, board }: { match: Match; board: LiveScoreboard | null | undefined }) {
-  const teams = matchTeams(match, board);
-  const valid = teams.filter((row) => row.hasInnings && row.runs !== null);
-  const maxRuns = Math.max(1, ...valid.map(({ runs }) => runs!));
-  return <section className="product-section"><h2>Innings comparison</h2><p>Totals and scoring rates from recorded innings.</p>
-    {valid.length ? <dl className="broadcast-bars">{valid.map((row, index) => <div key={row.id} data-series={index}>
-      <dt>{row.name}</dt><dd><span>{recorded(row.runs)} runs{row.balls ? " · " + (row.runs! * 6 / row.balls).toFixed(2) + " per over" : ""}</span><i aria-hidden="true" style={{ width: row.runs! / maxRuns * 100 + "%" }}/></dd>
-    </div>)}</dl> : <ProductState title="Analytics will appear after play begins"/>}
-    <p>The API returns recent delivery outcomes rather than a complete delivery archive. Full run progression and over-by-over charts are unavailable.</p>
-  </section>;
 }
 
 export default function MatchDetailsPage() {
@@ -113,7 +103,9 @@ export default function MatchDetailsPage() {
       {scorecard.isPending ? <ProductState title="Loading scorecard" busy/> : scorecard.isError ? <ProductState title="Scorecard unavailable" retry={() => void scorecard.refetch()}/> :
         <Scorecard entries={figures.filter((r) => r.team_id === picked.id)} opponents={figures.filter((r) => r.team_id === teams.find((t) => t.id !== picked.id)?.id)} total={picked.runs} wickets={picked.wickets} balls={picked.balls}/>}
     </>}
-    {view === "Analytics" && <RecordedAnalytics match={match} board={board}/>}
+    {(view === "Analytics" || view === "Commentary") && <Suspense fallback={<ProductState title="Loading match analysis" busy/>}>
+      <MatchPerformance key={id} matchId={id} mode={view} revision={board ? [board.innings_id, board.innings_status, board.latest_delivery_seq, match.status].join(":") : null}/>
+    </Suspense>}
     {view === "Squads" && <div className="broadcast-overview">{[[match.team_a_name, match.team_a_players], [match.team_b_name, match.team_b_players]].map(([name, players], index) => <section className="product-section" key={index}><h2>{String(name)}</h2>{Array.isArray(players) && players.length ? <ul className="broadcast-squad">{players.map((p) => <li key={p.id}><Link to={"/player_stats/" + p.id}>{p.name}</Link>{p.is_captain && <small>Captain</small>}</li>)}</ul> : <ProductState title="No squad recorded"/>}</section>)}</div>}
   </main>;
 }
