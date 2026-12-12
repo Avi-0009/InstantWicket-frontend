@@ -1,5 +1,7 @@
-import React from "react";
-import { AlertOctagon } from "lucide-react";
+import { useRef } from "react";
+import { CircleAlert } from "lucide-react";
+import { AlertDialog } from "radix-ui";
+import { Button } from "@/components/ui/button";
 
 interface DeclareModalProps {
   isOpen: boolean;
@@ -10,64 +12,43 @@ interface DeclareModalProps {
   onCancel: () => void;
 }
 
-export const DeclareModal: React.FC<DeclareModalProps> = ({
-  isOpen,
-  score,
-  wickets,
-  overs,
-  onConfirm,
-  onCancel,
-}) => {
-  if (!isOpen) return null;
+export function DeclareModal({ isOpen, score, wickets, overs, onConfirm, onCancel }: DeclareModalProps) {
+  const previousFocus = useRef<HTMLElement | null>(null);
 
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-70 p-4 backdrop-blur-sm animate-in fade-in">
-      <div className="bg-card border border-red-900/50 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl zoom-in-95">
-        <div className="p-6 text-center">
-          <div className="w-16 h-16 bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-900/50">
-            <AlertOctagon className="w-8 h-8 text-red-500" />
+    <AlertDialog.Root open={isOpen} onOpenChange={(open) => { if (!open) onCancel(); }}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="dialog-overlay" />
+        <AlertDialog.Content
+          className="dialog-panel foundation-card"
+          onOpenAutoFocus={() => {
+            previousFocus.current = document.activeElement instanceof HTMLElement
+              ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            previousFocus.current?.focus();
+          }}
+        >
+          <span className="mb-4 inline-flex size-10 items-center justify-center rounded-lg bg-destructive-soft text-destructive">
+            <CircleAlert size={20} aria-hidden="true" />
+          </span>
+          <AlertDialog.Title className="mb-2 font-display text-2xl font-bold">
+            Declare innings?
+          </AlertDialog.Title>
+          <AlertDialog.Description className="mb-4 text-sm text-muted-foreground">
+            This ends the current innings.
+          </AlertDialog.Description>
+          <dl className="mb-5 grid grid-cols-2 gap-3 rounded-lg border border-border bg-background p-3">
+            <div><dt className="text-xs text-muted-foreground">Final score</dt><dd className="font-bold">{score}/{wickets}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Overs played</dt><dd className="font-bold">{overs}</dd></div>
+          </dl>
+          <div className="flex justify-end gap-2">
+            <AlertDialog.Cancel asChild><Button variant="outline">Cancel</Button></AlertDialog.Cancel>
+            <Button variant="destructive" onClick={onConfirm}>End innings</Button>
           </div>
-          <h2 className="text-xl font-bold text-white mb-2">
-            Declare Innings?
-          </h2>
-          <p className="text-muted-foreground text-sm mb-6">
-            Are you sure you want to manually complete this innings? This action
-            cannot be undone.
-          </p>
-
-          <div className="bg-card border border-border rounded-xl p-4 mb-6 text-left">
-            <div className="flex justify-between mb-2">
-              <span className="text-muted-foreground text-xs font-semibold uppercase">
-                Final Score
-              </span>
-              <span className="text-white font-bold">
-                {score} / {wickets}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground text-xs font-semibold uppercase">
-                Overs Played
-              </span>
-              <span className="text-white font-bold">{overs}</span>
-            </div>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              onClick={onCancel}
-              className="flex-1 py-3 rounded-xl text-sm font-semibold bg-transparent text-muted-foreground border border-border hover:bg-border transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={onConfirm}
-              className="flex-1 py-3 rounded-xl text-sm font-bold bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-900/20"
-            >
-              End Innings
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
-};
+}

@@ -1,27 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="sport-editorial">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>InstantWicket</title>
-
     <script>
-      (function () {
-        try {
-          // Check Zustand's local storage item
-          var local = localStorage.getItem("instantwicket-theme-storage");
-          var theme = "dark"; // Default to your dark theme
-          if (local) {
-            theme = JSON.parse(local).state.theme;
-          }
-          if (theme === "dark") {
-            document.documentElement.classList.add("dark");
-          } else {
-            document.documentElement.classList.add("light");
-          }
-        } catch (e) {}
-      })();
+      // Runs before the first paint. Keep legacy migration in sync with useThemeStore.
+      try {
+        const stored = JSON.parse(localStorage.getItem("instantwicket-theme-storage"));
+        const theme = stored?.state?.theme;
+        if (theme === "dark" || theme === "midnight-stadium") {
+          document.documentElement.dataset.theme = "midnight-stadium";
+        } else if (theme === "volt-arena") {
+          document.documentElement.dataset.theme = "volt-arena";
+        }
+      } catch {
+        // Sport Editorial is also the fallback when storage is unavailable.
+      }
     </script>
   </head>
   <body>

@@ -12,8 +12,7 @@ import {
 } from "lucide-react";
 
 import { useSearchPlayerStats, useAddGuest } from "../hooks/usePlayerQueries";
-import toast from "react-hot-toast";
-import { getApiError } from "../utils/apiError";
+import { notify } from "@/lib/notifications";
 import type { PlayerSearchResult } from "../types/api";
 
 /** A player slotted into a squad, however they were sourced. */
@@ -81,7 +80,7 @@ const PlayerSearchInput = ({
     } catch (err) {
       // alert() blocks the whole tab; the app already has toasts everywhere
       // else.
-      toast.error(getApiError(err, "Failed to add player"));
+      notify.apiError(err, "Failed to add player");
     }
   };
 
@@ -354,7 +353,7 @@ const NewMatchPage = () => {
       const finalMatchId = response.match?.id || response.match_id;
       navigate(`/matches/${finalMatchId}/score`);
     } catch (error) {
-      toast.error(getApiError(error, "Failed to create match"));
+      notify.apiError(error, "Failed to create match");
     }
   };
 
@@ -674,9 +673,7 @@ const NewMatchPage = () => {
                             setNewPlayerName("");
                             setNewPlayerPhone("");
                           } catch (err) {
-                            toast.error(
-                              getApiError(err, "Failed to add guest player."),
-                            );
+                            notify.apiError(err, "Failed to add guest player.");
                           }
                         }}
                         className="bg-primary text-background px-4 rounded-md font-bold text-sm disabled:opacity-50 whitespace-nowrap"

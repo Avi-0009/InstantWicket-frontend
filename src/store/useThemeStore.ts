@@ -1,38 +1,50 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export const themes = [
+  { id: "sport-editorial", label: "Sport Editorial", description: "Clean white and electric yellow" },
+  { id: "midnight-stadium", label: "Midnight Stadium", description: "Neutral graphite and crisp type" },
+  { id: "volt-arena", label: "Volt Arena", description: "Warm glass and dark controls" },
+] as const;
+
+export type Theme = (typeof themes)[number]["id"];
+
+const defaultTheme: Theme = "sport-editorial";
+
+const normalizeTheme = (value: unknown): Theme => {
+  if (value === "dark") return "midnight-stadium";
+  return themes.find(({ id }) => value === id)?.id ?? defaultTheme;
+};
+
+const applyTheme = (theme: Theme) => {
+  document.documentElement.dataset.theme = theme;
+};
+
 interface ThemeState {
-  theme: "light" | "dark";
-  setTheme: (theme: "light" | "dark") => void;
-  toggleTheme: () => void;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
 }
 
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
-      theme: "dark", // Defaulting to your clean dark theme layout
+      theme: normalizeTheme(document.documentElement.dataset.theme),
       setTheme: (theme) => {
+        applyTheme(theme);
         set({ theme });
-        updateDOMTheme(theme);
       },
-      toggleTheme: () =>
-        set((state) => {
-          const nextTheme = state.theme === "light" ? "dark" : "light";
-          updateDOMTheme(nextTheme);
-          return { theme: nextTheme };
-        }),
     }),
     {
       name: "instantwicket-theme-storage",
+      partialize: ({ theme }) => ({ theme }),
+      merge: (persisted, current) => {
+        if (typeof persisted !== "object" || persisted === null || !("theme" in persisted)) {
+          return current;
+        }
+        const theme = normalizeTheme(persisted.theme);
+        applyTheme(theme);
+        return { ...current, theme };
+      },
     },
   ),
 );
-
-// Helper to keep DOM sync side-effects isolated from rendering logic
-const updateDOMTheme = (theme: "light" | "dark") => {
-  if (typeof window !== "undefined") {
-    const root = window.document.documentElement;
-    root.classList.remove("light", "dark");
-    root.classList.add(theme);
-  }
-};

@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./foundation.css";
+
+@custom-variant dark (&:where([data-theme="midnight-stadium"], [data-theme="midnight-stadium"] *));
+
+@theme inline {
+  --font-sans: var(--font-interface);
+  --font-display: var(--font-headline);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--surface);
+  --color-card-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-input: var(--control-border);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--action);
+  --color-primary-hover: var(--action-hover);
+  --color-primary-foreground: var(--on-action);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-ring: var(--focus);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--on-inverse);
+  --color-inverse-muted: var(--inverse-muted);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--on-danger);
+  --color-destructive-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-control);
+  --radius-xl: var(--radius-panel);
+}

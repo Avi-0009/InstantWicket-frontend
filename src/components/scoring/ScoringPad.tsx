@@ -58,7 +58,7 @@ export default function ScoringPad({
             onClick={() => handleModifier(mod)}
             className={`flex-1 py-3 rounded-xl font-black text-sm uppercase tracking-widest transition-all ${
               modifier === mod
-                ? "bg-primary text-background shadow-md scale-[0.98]"
+                ? "bg-primary text-primary-foreground shadow-md scale-[0.98]"
                 : "bg-background border border-border text-muted-foreground hover:text-foreground hover:border-border"
             }`}
           >
@@ -95,7 +95,7 @@ export default function ScoringPad({
       <div className="grid grid-cols-4 gap-2">
         <button
           onClick={handleWicket}
-          className="flex flex-col items-center justify-center gap-1 py-3 rounded-xl bg-destructive/10 text-destructive border border-destructive/30 hover:bg-destructive hover:text-background transition-all font-bold uppercase tracking-wider text-[10px] active:scale-95"
+          className="flex flex-col items-center justify-center gap-1 py-3 rounded-xl bg-destructive/10 text-destructive border border-destructive/30 hover:bg-destructive hover:text-destructive-foreground transition-all font-bold uppercase tracking-wider text-[10px] active:scale-95"
         >
           <UserMinus className="w-4 h-4" />
           Wicket
@@ -123,7 +123,7 @@ export default function ScoringPad({
 
         <button
           onClick={onComplete}
-          className="py-3 rounded-xl bg-primary text-card font-black uppercase tracking-wider text-[10px] hover:bg-primary/90 transition-all shadow-md active:scale-95"
+          className="py-3 rounded-xl bg-primary text-primary-foreground font-black uppercase tracking-wider text-[10px] hover:bg-primary/90 transition-all shadow-md active:scale-95"
         >
           End Innings
         </button>

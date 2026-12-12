@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../Api/Auth";
-import type { Match, MatchesResponse, MatchStatus } from "../types/api";
+import type { LiveScoreboard, Match, MatchesResponse, MatchStatus } from "../types/api";
 
 export const fetchMatchesApi = async (
   page = 1,
   limit = 10,
   status?: MatchStatus | "all",
+  signal?: AbortSignal,
 ): Promise<MatchesResponse> => {
-  const response = await api.get("/matches", {
+  const response = await api.get<MatchesResponse>("/matches", {
+    signal,
     // "all" is the absence of a filter, not a status the API knows about.
     params: {
       page,
@@ -22,11 +24,26 @@ export const useMatches = (
   page = 1,
   limit = 10,
   status: MatchStatus | "all" = "all",
+  options: { refetchInterval?: number | false; keepPrevious?: boolean; enabled?: boolean } = {},
 ) =>
   useQuery({
     queryKey: ["matches", page, limit, status],
-    queryFn: () => fetchMatchesApi(page, limit, status),
-    placeholderData: (previousData) => previousData, // Prevents flickering
+    queryFn: ({ signal }) => fetchMatchesApi(page, limit, status, signal),
+    enabled: options.enabled,
+    refetchInterval: options.refetchInterval,
+    placeholderData: options.keepPrevious === false ? undefined : (previousData) => previousData,
+  });
+
+export const useMatchLive = (matchId: string | undefined, refetchInterval: number | false) =>
+  useQuery({
+    queryKey: ["matchday-live", matchId],
+    enabled: !!matchId,
+    refetchInterval,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<Partial<LiveScoreboard>>(`/scoring/live/${matchId}`, { signal });
+      // The endpoint returns an empty object for a fixture with no innings.
+      return data?.innings_id ? data as LiveScoreboard : null;
+    },
   });
 
 export const fetchSingleMatchApi = async (matchId: string): Promise<Match> => {

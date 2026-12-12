@@ -1,0 +1,173 @@
+@font-face {
+  font-family: "Geist";
+  src: url("../assets/fonts/geist-variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("../assets/fonts/space-grotesk-variable.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --font-interface: "Geist", system-ui, sans-serif;
+  --font-headline: "Space Grotesk", "Geist", system-ui, sans-serif;
+  --space-gutter: clamp(1rem, 3vw, 3rem);
+  --content-max: 86rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 1rem;
+  --radius-floating: 1.25rem;
+  --motion-quick: 140ms;
+  --motion-enter: 220ms;
+  --motion-ease: cubic-bezier(0.2, 0.72, 0.25, 1);
+  --mobile-nav-space: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+
+  --background: #fafafa;
+  --surface: #ffffff;
+  --foreground: #111111;
+  --surface-hover: #f4f4f4;
+  --muted: #f1f1f1;
+  --muted-foreground: #6b6b6b;
+  --border: #e4e4e4;
+  --control-border: #858585;
+  --accent: #ffff00;
+  --score-background: #111111;
+  --dock-surface: #191919;
+  --dock-elevated: #242424;
+  --dock-active: #343434;
+  --dock-border: #383838;
+  --dock-foreground: #f4f4f4;
+  --dock-muted: #b5b5b5;
+  --action: var(--accent);
+  --action-hover: #e9e900;
+  --on-action: #111111;
+  --accent-ink: #222222;
+  --accent-soft: #f3f3f0;
+  --focus: #242424;
+  --overlay: rgb(17 17 17 / 58%);
+  --inverse: #191919;
+  --on-inverse: #f4f4f4;
+  --inverse-muted: #b5b5b5;
+
+  --danger: #a7222e;
+  --on-danger: #ffffff;
+  --danger-soft: #fde9e9;
+  --success: #246045;
+  --success-soft: #e5f2e9;
+  --warning: #735300;
+  --warning-soft: #fff0c0;
+  --info: #275b80;
+  --info-soft: #e7effa;
+
+  --chart-one: #252525;
+  --chart-two: #245d85;
+  --chart-three: #73519d;
+  --chart-four: #a33548;
+  --chart-five: #686868;
+  --chart-grid: #dedede;
+  --shadow-panel: 0 1px 2px rgb(17 17 17 / 7%), 0 10px 25px rgb(17 17 17 / 5%);
+  --shadow-floating: 0 9px 24px rgb(17 17 17 / 15%), 0 2px 5px rgb(17 17 17 / 8%);
+
+  --glass-light-solid: #ffffff;
+  --glass-light-tint: rgb(255 255 255 / 89%);
+  --glass-light-border: #e4e4e4;
+  --glass-dark-solid: #191919;
+  --glass-dark-tint: rgb(25 25 25 / 92%);
+  --glass-dark-border: #383838;
+  --glass-warm-solid: #fffdec;
+  --glass-warm-tint: rgb(255 252 226 / 91%);
+  --glass-warm-border: #e4dfc8;
+  --glass-solid: var(--glass-light-solid);
+  --glass-tint: var(--glass-light-tint);
+  --glass-border: var(--glass-light-border);
+}
+
+[data-theme="midnight-stadium"] {
+  color-scheme: dark;
+  --background: #111111;
+  --surface: #191919;
+  --foreground: #f4f4f4;
+  --surface-hover: #242424;
+  --muted: #262626;
+  --muted-foreground: #b5b5b5;
+  --border: #383838;
+  --control-border: #777777;
+  --action: var(--accent);
+  --action-hover: #f2f24f;
+  --on-action: #111111;
+  --accent-ink: var(--accent);
+  --accent-soft: #303030;
+  --focus: var(--accent);
+  --overlay: rgb(0 0 0 / 72%);
+
+  --danger: #ff9197;
+  --on-danger: #210e10;
+  --danger-soft: #3a2225;
+  --success: #7cd3a5;
+  --success-soft: #20362a;
+  --warning: #f7cf65;
+  --warning-soft: #382d16;
+  --info: #9ec9f3;
+  --info-soft: #222f40;
+
+  --chart-one: var(--accent);
+  --chart-two: #93c7f4;
+  --chart-three: #c3abf4;
+  --chart-four: #fb8793;
+  --chart-five: #b4b4b4;
+  --chart-grid: #404040;
+  --shadow-panel: 0 2px 5px rgb(0 0 0 / 23%), 0 12px 32px rgb(0 0 0 / 18%);
+  --shadow-floating: 0 12px 36px rgb(0 0 0 / 47%), 0 2px 5px rgb(0 0 0 / 24%);
+
+  --glass-solid: var(--glass-dark-solid);
+  --glass-tint: var(--glass-dark-tint);
+  --glass-border: var(--glass-dark-border);
+}
+
+[data-theme="volt-arena"] {
+  color-scheme: light;
+  --background: #fffef2;
+  --surface: #ffffff;
+  --foreground: #111111;
+  --surface-hover: #f7f7ef;
+  --muted: #f4f4ef;
+  --muted-foreground: #626262;
+  --border: #e1e1d7;
+  --control-border: #767676;
+  --action: #111111;
+  --action-hover: #343434;
+  --on-action: #ffffff;
+  --accent-ink: #252525;
+  --accent-soft: #ffffd1;
+  --focus: #292929;
+  --overlay: rgb(17 17 17 / 60%);
+
+  --danger: #872126;
+  --on-danger: #ffffff;
+  --danger-soft: #ffe1ce;
+  --success: #17533b;
+  --success-soft: #e6edbb;
+  --warning: #614400;
+  --warning-soft: #fff1a4;
+  --info: #1d5278;
+  --info-soft: #e7edcf;
+
+  --chart-one: #262626;
+  --chart-two: #215988;
+  --chart-three: #73519d;
+  --chart-four: #902938;
+  --chart-five: #5b5b5b;
+  --chart-grid: #d9d9cd;
+  --shadow-panel: 0 1px 2px rgb(17 17 17 / 8%), 0 10px 25px rgb(17 17 17 / 5%);
+  --shadow-floating: 0 9px 24px rgb(17 17 17 / 17%), 0 2px 5px rgb(17 17 17 / 9%);
+
+  --glass-solid: var(--glass-warm-solid);
+  --glass-tint: var(--glass-warm-tint);
+  --glass-border: var(--glass-warm-border);
+}

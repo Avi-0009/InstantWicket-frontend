@@ -7,7 +7,7 @@ import { api } from "../Api/Auth";
 import { FullScreenEvent } from "../components/scoring/FullScreenEvent";
 import OverTimeline from "../components/scoring/OverTimeline";
 import MatchAnalytics from "../components/scoring/MatchAnalytics";
-import toast from "react-hot-toast";
+import { notify } from "@/lib/notifications";
 import { Button } from "../components/ui/button";
 
 interface PlayerData {
@@ -121,11 +121,11 @@ export default function MatchDetailsPage() {
       }
 
       setIsCopied(true);
-      toast.success("Epic match link copied!");
+      notify.success("Epic match link copied!");
       setTimeout(() => setIsCopied(false), 2000);
     } catch (err) {
       console.error("Copy error:", err);
-      toast.error("Failed to copy link");
+      notify.error("Failed to copy link");
     }
   };
 

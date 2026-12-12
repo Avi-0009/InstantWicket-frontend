@@ -59,7 +59,7 @@ export default function OverTimeline({ recentBalls }: OverTimelineProps) {
               bgColor = "bg-red-600 text-white border-none shadow-sm";
             } else if (isWideOrNoBall) {
               bgColor =
-                "bg-warning text-white border-none shadow-sm font-black";
+                "bg-warning-soft text-warning border-none shadow-sm font-black";
             } else if (bSafe === "4" || bSafe === "6") {
               bgColor =
                 "bg-primary text-primary-foreground border-none shadow-sm font-black";

@@ -14,6 +14,7 @@ const PageHeader = ({ title, backUrl = "/" }: PageHeaderProps) => {
     <div className="flex items-center gap-3 mb-8">
       <button
         onClick={() => navigate(backUrl)}
+        aria-label="Go back"
         className="p-2 bg-card border border-border rounded-full hover:bg-card-hover hover:border-primary/50 transition-all shadow-lg text-foreground"
       >
         <ChevronLeft className="w-6 h-6" />

@@ -203,7 +203,7 @@ const LiveMatchCard = ({ match }: LiveMatchCardProps) => {
           <NavLink
             to={`/matches/${match.id}/score`}
             onClick={(e) => e.stopPropagation()} // Prevents the outer card click from firing
-            className="shrink-0 bg-primary/10 border border-primary/20 rounded-lg px-4 py-2 font-bold text-primary flex items-center gap-1.5 hover:bg-primary hover:text-background transition-colors text-xs relative z-10"
+            className="shrink-0 bg-primary/10 border border-primary/20 rounded-lg px-4 py-2 font-bold text-primary flex items-center gap-1.5 hover:bg-primary hover:text-primary-foreground transition-colors text-xs relative z-10"
           >
             <Play className="w-3.5 h-3.5" fill="currentColor" /> Score
           </NavLink>

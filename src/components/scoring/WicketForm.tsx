@@ -161,7 +161,7 @@ export const WicketForm = ({
                     isStrictlyDisabled
                       ? "opacity-30 blur-[0.5px] cursor-not-allowed bg-background/50 border-border/50"
                       : wicketType === type.id
-                        ? "bg-destructive text-background border-destructive shadow-md scale-[0.98]"
+                        ? "bg-destructive text-destructive-foreground border-destructive shadow-md scale-[0.98]"
                         : "bg-background border-border text-foreground hover:border-destructive/50"
                   }`}
                 >
@@ -250,7 +250,7 @@ export const WicketForm = ({
         <button
           onClick={handleSubmit}
           disabled={!wicketType || (needsFielder && !fielderId)}
-          className="w-full bg-destructive text-background font-black py-4 rounded-xl text-sm tracking-wider uppercase transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed shadow-lg"
+          className="w-full bg-destructive text-destructive-foreground font-black py-4 rounded-xl text-sm tracking-wider uppercase transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 disabled:cursor-not-allowed shadow-lg"
         >
           Confirm Wicket
         </button>

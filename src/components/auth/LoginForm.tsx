@@ -13,7 +13,7 @@ import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuthStore } from "../../store/useAuthStore";
 import { Login, ResetPassword } from "../../Api/Auth";
-import toast from "react-hot-toast";
+import { notify } from "@/lib/notifications";
 import { getApiError } from "../../utils/apiError";
 
 interface LoginFormProps {
@@ -106,11 +106,11 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         },
         data.token,
       );
-      toast.success("Logged in successfully!");
+      notify.success("Logged in successfully!");
       navigate("/");
     } catch (err) {
       setLoginError(getApiError(err, "Invalid credentials."));
-      toast.error("Failed to login, Please try again!");
+      notify.error("Failed to login, Please try again!");
     } finally {
       setIsLoggingIn(false);
     }
@@ -130,7 +130,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
     } else if (forgotStep === 2) {
       if (otp !== "8080") {
         setForgotError("Invalid OTP. Try 8080.");
-        toast.error("OTP is incorrect, Please try again!");
+        notify.error("OTP is incorrect, Please try again!");
         return;
       }
       setForgotStep(3);
@@ -139,7 +139,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
       const passwordValidation = passwordSchema.safeParse(newPassword);
       if (!passwordValidation.success) {
         setForgotError(passwordValidation.error.issues[0].message);
-        toast.error(passwordValidation.error.issues[0].message);
+        notify.error(passwordValidation.error.issues[0].message);
         return;
       }
 
@@ -147,7 +147,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         setIsResetting(true);
         await ResetPassword(loginPhone, newPassword);
         setForgotSuccess("Password updated successfully!");
-        toast.success("Password updated successfully!");
+        notify.success("Password updated successfully!");
 
         setTimeout(() => {
           setIsForgotMode(false);
@@ -160,7 +160,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         }, 2000);
       } catch (err) {
         setForgotError(getApiError(err, "Failed to reset password."));
-        toast.error("Try again!");
+        notify.error("Try again!");
       } finally {
         setIsResetting(false);
       }
@@ -216,8 +216,9 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
                 required
                 value={loginPhone}
                 onChange={handlePhoneChange}
+                aria-label="Phone number"
                 placeholder="Phone Number"
-                className="flex h-11 w-full rounded-md border border-border bg-transparent pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
+                className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
               />
             </div>
           )}
@@ -232,7 +233,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                 placeholder="○ ○ ○ ○"
-                className="flex h-14 w-full rounded-md border border-border bg-transparent pl-12 pr-4 py-2 text-2xl text-center tracking-[0.75em] ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all font-mono"
+                className="flex h-14 w-full rounded-md border border-input bg-transparent pl-12 pr-4 py-2 text-2xl text-center tracking-[0.75em] ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all font-mono"
               />
             </div>
           )}
@@ -246,11 +247,13 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
                 maxLength={16} // 🔥 Hardware limit
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                aria-label="New password"
                 placeholder="New Password"
-                className="flex h-11 w-full rounded-md border border-border bg-transparent pl-10 pr-10 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
+                className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-10 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
               />
               <button
                 type="button"
+                aria-label={showNewPassword ? "Hide new password" : "Show new password"}
                 onClick={() => setShowNewPassword(!showNewPassword)}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
               >
@@ -320,8 +323,9 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
             required
             value={loginPhone}
             onChange={handlePhoneChange}
-            placeholder="Phone Number"
-            className="flex h-11 w-full rounded-md border border-border bg-transparent pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
+            aria-label="Phone number"
+                placeholder="Phone Number"
+            className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
           />
         </div>
 
@@ -334,8 +338,9 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
             maxLength={16} // 🔥 Hardware limit
             value={loginPassword}
             onChange={(e) => setLoginPassword(e.target.value)}
+            aria-label="Password"
             placeholder="Password"
-            className="flex h-11 w-full rounded-md border border-border bg-transparent pl-10 pr-10 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
+            className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-10 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
           />
           <button
             type="button"
@@ -361,7 +366,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         <button
           type="submit"
           disabled={isLoggingIn}
-          className=" text-black inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 w-full mt-2"
+          className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 w-full mt-2"
         >
           {isLoggingIn ? "Signing In..." : "Sign In"}{" "}
           <ArrowRight className="w-4 h-4 ml-2" />

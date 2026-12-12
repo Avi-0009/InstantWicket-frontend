@@ -10,9 +10,8 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "../store/useAuthStore";
 import { api } from "../Api/Auth";
-import toast from "react-hot-toast";
+import { notify } from "@/lib/notifications";
 import { usePageVisible } from "../hooks/usePageVisible";
-import { getApiError } from "../utils/apiError";
 
 import ScoreHeader from "../components/scoring/ScoreHeader";
 import PlayerStats from "../components/scoring/PlayerStats";
@@ -174,21 +173,21 @@ const LiveScoring = () => {
             hundred: false,
           };
         if (strikerRuns >= 100 && !milestones.current[strikerId].hundred) {
-          toast.success(`CENTURY by ${strikerName}`);
+          notify.success(`CENTURY by ${strikerName}`);
           milestones.current[strikerId].hundred = true;
         } else if (
           strikerRuns >= 50 &&
           strikerRuns < 100 &&
           !milestones.current[strikerId].fifty
         ) {
-          toast.success(`HALF CENTURY for ${strikerName}`);
+          notify.success(`HALF CENTURY for ${strikerName}`);
           milestones.current[strikerId].fifty = true;
         } else if (
           strikerRuns >= 30 &&
           strikerRuns < 50 &&
           !milestones.current[strikerId].thirty
         ) {
-          toast.success(`Solid innings by ${strikerName}`);
+          notify.success(`Solid innings by ${strikerName}`);
           milestones.current[strikerId].thirty = true;
         }
       }
@@ -487,7 +486,7 @@ const LiveScoring = () => {
           }) as LiveStats,
       );
     } catch (err) {
-      toast.error(getApiError(err, "Failed to start innings"));
+      notify.apiError(err, "Failed to start innings");
     }
   };
 
@@ -503,26 +502,24 @@ const LiveScoring = () => {
       await queryClient.invalidateQueries({ queryKey: ["scorecard", matchId] });
       await queryClient.invalidateQueries({ queryKey: ["match", matchId] });
       setHasSynced(false);
-      toast.success("Last ball undone!");
+      notify.success("Last ball undone!");
     } catch (e) {
-      toast.error(getApiError(e, "Failed to undo ball"));
+      notify.apiError(e, "Failed to undo ball");
     } finally {
       setTimeout(() => setIsCooldown(false), 500);
     }
   };
 
   const handleBall = (runs: number, isWicket: boolean = false) => {
-    if (!hasInningsStarted) return toast.error("Innings has not started yet!");
+    if (!hasInningsStarted) return notify.error("Innings has not started yet!");
     if (isCurrentInningsOver)
-      return toast.error("The innings is already over!");
+      return notify.error("The innings is already over!");
     if (
       !activeStriker ||
       (!isSoloBattingActive && !activeNonStriker) ||
       !activeBowler
     )
-      return toast.error("Please assign active players first!", {
-        duration: 2000,
-      });
+      return notify.warning("Assign your active players before scoring.");
 
     if (isWicket) {
       setShowWicketForm(true);
@@ -577,9 +574,6 @@ const LiveScoring = () => {
       extras = 1;
       extraType = "no_ball";
       newEvents.push("FREE_HIT");
-      // Note: We keep this true for optimistic UI updating,
-      // but the useEffect will handle the real truth!
-      setIsFreeHit(true);
     } else if (modifier === "BYE") {
       isLegal = true;
       runsFromBat = 0;
@@ -598,7 +592,6 @@ const LiveScoring = () => {
     if (totalRunsScored === 6 && !isWicket) newEvents.push("6");
     if (isWicket) newEvents.push("WICKET");
 
-    if (newEvents.length > 0) setEventQueue((prev) => [...prev, ...newEvents]);
 
     const currentPartnershipRuns =
       (liveStats.partnership_runs || 0) + totalRunsScored;
@@ -628,6 +621,7 @@ const LiveScoring = () => {
 
     try {
       await api.post("/scoring/ball", payload);
+      if (newEvents.length) setEventQueue((prev) => [...prev, ...newEvents]);
       setModifier(null);
       await refetchLiveStats();
 
@@ -675,7 +669,7 @@ const LiveScoring = () => {
     } catch (err) {
       // The API now returns 409 with a reason (innings over, side all out)
       // rather than a bare 500, so show what it said.
-      toast.error(getApiError(err, "Failed to record ball"));
+      notify.apiError(err, "Failed to record ball");
       await refetchLiveStats();
     }
   };
@@ -688,7 +682,7 @@ const LiveScoring = () => {
       await api.post(`/scoring/innings/${liveStats.innings_id}/complete`);
       refetchLiveStats();
     } catch (err) {
-      toast.error(getApiError(err, "Failed to complete innings"));
+      notify.apiError(err, "Failed to complete innings");
       setIsInningsDeclared(false);
     }
   };
@@ -698,7 +692,7 @@ const LiveScoring = () => {
       await api.post(`/scoring/match/${matchId}/complete`);
       navigate(`/match/${matchId}`);
     } catch (err) {
-      toast.error(getApiError(err, "Failed to complete match"));
+      notify.apiError(err, "Failed to complete match");
     }
   };
 
@@ -792,7 +786,7 @@ const LiveScoring = () => {
                       Striker
                     </div>
                     <CustomDropdown
-                      placeholder="Select..."
+                      placeholder="Select..." label="Striker"
                       value={activeStriker?.id || ""}
                       options={batterOptions.filter(
                         (o) => o.id !== activeNonStriker?.id,
@@ -810,7 +804,7 @@ const LiveScoring = () => {
                         Non-Striker
                       </div>
                       <CustomDropdown
-                        placeholder="Select..."
+                        placeholder="Select..." label="Non-striker"
                         value={activeNonStriker?.id || ""}
                         options={batterOptions.filter(
                           (o) => o.id !== activeStriker?.id,
@@ -957,7 +951,7 @@ const LiveScoring = () => {
               <div className="bg-card p-6 rounded-3xl border border-border shadow-lg text-center flex items-center justify-center min-h-50">
                 <button
                   onClick={handleStartInnings}
-                  className="w-full bg-primary hover:bg-primary/90 text-background font-black text-xl py-6 rounded-2xl shadow-md transition-transform active:scale-95"
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xl py-6 rounded-2xl shadow-md transition-transform active:scale-95"
                 >
                   START 1ST INNINGS
                 </button>
@@ -1004,14 +998,14 @@ const LiveScoring = () => {
                     {!isSecondInnings ? (
                       <button
                         onClick={handleStartInnings}
-                        className="bg-primary text-background py-5 px-8 rounded-2xl font-black text-lg w-full shadow-lg transition-transform active:scale-95"
+                        className="bg-primary text-primary-foreground py-5 px-8 rounded-2xl font-black text-lg w-full shadow-lg transition-transform active:scale-95"
                       >
                         START 2ND INNINGS
                       </button>
                     ) : (
                       <button
                         onClick={handleFinalizeMatch}
-                        className="bg-destructive hover:bg-destructive/90 transition-all text-background py-5 px-8 rounded-2xl font-black text-lg w-full shadow-lg active:scale-95"
+                        className="bg-destructive hover:bg-destructive/90 transition-all text-destructive-foreground py-5 px-8 rounded-2xl font-black text-lg w-full shadow-lg active:scale-95"
                       >
                         FINALIZE MATCH
                       </button>

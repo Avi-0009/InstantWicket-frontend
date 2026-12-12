@@ -1,27 +1,33 @@
-import { AxiosError } from "axios";
+import { isAxiosError } from "axios";
 
-/** The error envelope every failing endpoint returns: { "error": "..." }. */
-interface ApiErrorBody {
-  error?: string;
-}
-
-/**
- * Pulls a human-readable message out of whatever a failed request threw.
- *
- * Replaces the `catch (err: any) { err.response?.data?.error }` pattern that
- * was repeated in a dozen components — `any` silently disabled type checking
- * on everything downstream of the catch.
- */
-export const getApiError = (error: unknown, fallback: string): string => {
-  if (error instanceof AxiosError) {
-    const body = error.response?.data as ApiErrorBody | undefined;
-    if (body?.error) return body.error;
-    if (error.message) return error.message;
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
+const conflictMessages: Record<string, string> = {
+  "innings is no longer ongoing": "This innings has ended.",
+  "innings closed: all batters are out": "All batters are out. Review the innings before continuing.",
+  "no balls found to undo": "There are no deliveries to undo.",
 };
 
-/** True when the request failed because the session is no longer valid. */
+export function getApiError(error: unknown, fallback: string): string {
+  if (!isAxiosError(error)) return fallback;
+
+  const response = error.response;
+  if (!response) return "Connection interrupted. Check the latest state before making another change.";
+  if (response.status === 401) return "Sign in again to continue.";
+  if (response.status === 403) return "You do not have permission for this action.";
+  if (response.status === 429) return "Too many requests. Wait a moment and try again.";
+
+  const body: unknown = response.data;
+  if (
+    (response.status === 404 || response.status === 409) &&
+    typeof body === "object" &&
+    body !== null &&
+    "error" in body &&
+    typeof body.error === "string" &&
+    Object.hasOwn(conflictMessages, body.error)
+  ) {
+    return conflictMessages[body.error];
+  }
+  return fallback;
+}
+
 export const isAuthError = (error: unknown): boolean =>
-  error instanceof AxiosError && error.response?.status === 401;
+  isAxiosError(error) && error.response?.status === 401;

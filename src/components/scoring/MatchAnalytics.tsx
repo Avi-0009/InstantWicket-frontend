@@ -1,271 +1,102 @@
-import { useMemo } from "react";
-import type { Match, ScorecardEntry } from "../../types/api";
+import type { Match, ScorecardEntry } from "@/types/api";
+import { useChartTheme } from "@/hooks/useChartTheme";
 import {
-  Chart as ChartJS,
-  RadialLinearScale,
-  ArcElement,
-  PointElement,
-  LineElement,
-  Filler,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
+  Chart as ChartJS, ArcElement, BarElement, CategoryScale, Filler,
+  Legend, LinearScale, LineElement, PointElement, RadialLinearScale, Tooltip,
 } from "chart.js";
-import { PolarArea, Radar, Line } from "react-chartjs-2";
+import { Bar, PolarArea, Radar } from "react-chartjs-2";
 
-// Register Chart.js components
-ChartJS.register(
-  RadialLinearScale,
-  ArcElement,
-  PointElement,
-  LineElement,
-  Filler,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
-);
+ChartJS.register(ArcElement, BarElement, CategoryScale, Filler, Legend, LinearScale, LineElement, PointElement, RadialLinearScale, Tooltip);
 
-ChartJS.defaults.color = "#9FB7B2";
-
-interface MatchAnalyticsProps {
+interface Props {
   matchData: Match;
   scorecard: ScorecardEntry[];
 }
 
-const MatchAnalytics = ({ matchData, scorecard }: MatchAnalyticsProps) => {
-  // 🔥 CRUNCH THE ACTUAL DATA
-  const analytics = useMemo(() => {
-    if (!matchData || !scorecard) return null;
-
-    const teamAPlayers = matchData.team_a_players?.map((p) => p.id) || [];
-    const teamBPlayers = matchData.team_b_players?.map((p) => p.id) || [];
-
-    let aFours = 0,
-      aSixes = 0;
-    let bFours = 0,
-      bSixes = 0;
-
-    // Extras are awarded TO a team, but bowled BY the opposing team
-    let aExtrasReceived = 0;
-    let bExtrasReceived = 0;
-
-    scorecard.forEach((s) => {
-      if (teamAPlayers.includes(s.player_id)) {
-        aFours += s.fours || 0;
-        aSixes += s.sixes || 0;
-        // Team A bowlers concede extras to Team B
-        bExtrasReceived += (s.wides || 0) + (s.no_balls || 0);
-      } else if (teamBPlayers.includes(s.player_id)) {
-        bFours += s.fours || 0;
-        bSixes += s.sixes || 0;
-        // Team B bowlers concede extras to Team A
-        aExtrasReceived += (s.wides || 0) + (s.no_balls || 0);
-      }
-    });
-
-    const aScore = matchData.team_a_score || 0;
-    const aBalls = matchData.team_a_balls || 0;
-    const bScore = matchData.team_b_score || 0;
-    const bBalls = matchData.team_b_balls || 0;
-
-    const aBoundaryRuns = aFours * 4 + aSixes * 6;
-    const aRunning = Math.max(0, aScore - aBoundaryRuns - aExtrasReceived);
-
-    const bBoundaryRuns = bFours * 4 + bSixes * 6;
-    const bRunning = Math.max(0, bScore - bBoundaryRuns - bExtrasReceived);
-
-    // WORM CHART SIMULATOR
-    // Builds a cumulative array based on RR since we don't have a ball-by-ball database timeline
-    const maxOvers = Math.max(Math.ceil(aBalls / 6), Math.ceil(bBalls / 6), 1);
-    const labels = Array.from({ length: maxOvers }, (_, i) => `Ov ${i + 1}`);
-
-    const generateWorm = (score: number, balls: number) => {
-      const oversPlayed = Math.ceil(balls / 6);
-      const rr = balls > 0 ? score / balls : 0;
-      return Array.from({ length: maxOvers }, (_, i) => {
-        if (i >= oversPlayed) return null; // Line stops if innings ended early
-        if (i === oversPlayed - 1) return score; // Exact final score
-        return Math.round(rr * (i + 1) * 6); // Trendline
-      });
-    };
-
-    return {
-      teamAName: matchData.team_a_name || "Team A",
-      teamBName: matchData.team_b_name || "Team B",
-      radarDataA: [aScore, aBalls, aBoundaryRuns, aRunning, aExtrasReceived],
-      radarDataB: [bScore, bBalls, bBoundaryRuns, bRunning, bExtrasReceived],
-      polarData: [
-        (aFours + bFours) * 4,
-        (aSixes + bSixes) * 6,
-        aRunning + bRunning,
-        aExtrasReceived + bExtrasReceived,
-      ],
-      wormLabels: labels,
-      wormA: generateWorm(aScore, aBalls),
-      wormB: generateWorm(bScore, bBalls),
-    };
-  }, [matchData, scorecard]);
-
-  if (!analytics) return null;
-
-  // --- LINE CHART DATA ---
-  const lineData = {
-    labels: analytics.wormLabels,
-    datasets: [
-      {
-        label: analytics.teamAName,
-        data: analytics.wormA,
-        borderColor: "rgba(15, 175, 154, 1)",
-        backgroundColor: "rgba(15, 175, 154, 0.1)",
-        borderWidth: 3,
-        tension: 0.2,
-        fill: true,
-        spanGaps: false, // Stops the line when innings finishes
-      },
-      {
-        label: analytics.teamBName,
-        data: analytics.wormB,
-        borderColor: "rgba(234, 179, 8, 1)",
-        backgroundColor: "rgba(234, 179, 8, 0.1)",
-        borderWidth: 3,
-        tension: 0.2,
-        fill: true,
-        spanGaps: false,
-      },
-    ],
-  };
-
-  const lineOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-      x: { grid: { color: "rgba(27, 53, 48, 0.3)" } },
-      y: { grid: { color: "rgba(27, 53, 48, 0.5)" }, beginAtZero: true },
-    },
-    plugins: {
-      legend: { position: "top" as const },
-      tooltip: { mode: "index" as const, intersect: false },
-    },
-  };
-
-  // --- RADAR CHART DATA ---
-  const radarData = {
-    labels: [
-      "Total Runs",
-      "Balls Faced",
-      "Boundary Runs",
-      "Running Runs",
-      "Extras Received",
-    ],
-    datasets: [
-      {
-        label: analytics.teamAName,
-        data: analytics.radarDataA,
-        backgroundColor: "rgba(15, 175, 154, 0.4)",
-        borderColor: "rgba(15, 175, 154, 1)",
-        borderWidth: 2,
-      },
-      {
-        label: analytics.teamBName,
-        data: analytics.radarDataB,
-        backgroundColor: "rgba(234, 179, 8, 0.4)",
-        borderColor: "rgba(234, 179, 8, 1)",
-        borderWidth: 2,
-      },
-    ],
-  };
-
-  const radarOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-      r: {
-        angleLines: { color: "rgba(27, 53, 48, 0.5)" },
-        grid: { color: "rgba(27, 53, 48, 0.5)" },
-        pointLabels: {
-          font: { size: 10, weight: "bold" as const },
-          color: "#F4FFFD",
-        },
-        ticks: { display: false },
-      },
-    },
-    plugins: { legend: { position: "bottom" as const } },
-  };
-
-  // --- POLAR AREA CHART DATA ---
-  const polarData = {
-    labels: ["Fours", "Sixes", "Running (1s, 2s, 3s)", "Extras"],
-    datasets: [
-      {
-        data: analytics.polarData,
-        backgroundColor: [
-          "rgba(59, 130, 246, 0.7)", // Blue (Fours)
-          "rgba(168, 85, 247, 0.7)", // Purple (Sixes)
-          "rgba(15, 175, 154, 0.7)", // Primary (Running)
-          "rgba(234, 179, 8, 0.7)", // Yellow (Extras)
-        ],
-        borderWidth: 1,
-        borderColor: "#0B1F1B",
-      },
-    ],
-  };
-
-  const polarOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    scales: {
-      r: {
-        grid: { color: "rgba(27, 53, 48, 0.5)" },
-        ticks: { display: false },
-      },
-    },
-    plugins: { legend: { position: "right" as const } },
-  };
+export default function MatchAnalytics({ matchData, scorecard }: Props) {
+  const chart = useChartTheme();
+  const teams = [
+    { id: matchData.team_a_id, name: matchData.team_a_name, runs: matchData.team_a_score ?? 0, balls: matchData.team_a_balls ?? 0, wickets: matchData.team_a_wickets ?? 0 },
+    { id: matchData.team_b_id, name: matchData.team_b_name, runs: matchData.team_b_score ?? 0, balls: matchData.team_b_balls ?? 0, wickets: matchData.team_b_wickets ?? 0 },
+  ].map((team) => {
+    const boundaries = scorecard.filter((entry) => entry.team_id === team.id).reduce(
+      (totals, entry) => ({ fours: totals.fours + (entry.fours ?? 0), sixes: totals.sixes + (entry.sixes ?? 0) }),
+      { fours: 0, sixes: 0 },
+    );
+    return { ...team, ...boundaries };
+  });
+  const captions = teams.map(({ name, runs }) => `${name}: ${runs} runs`).join(". ");
+  const fours = teams.reduce((sum, team) => sum + team.fours * 4, 0);
+  const sixes = teams.reduce((sum, team) => sum + team.sixes * 6, 0);
+  const other = Math.max(0, teams.reduce((sum, team) => sum + team.runs, 0) - fours - sixes);
+  const legend = { position: "bottom" as const, labels: { color: chart.text } };
+  const base = { responsive: true, maintainAspectRatio: false, animation: chart.animation };
 
   return (
-    <div className="mt-8 animate-fade-in space-y-4">
-      <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider px-2">
-        Match Analytics
-      </h3>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* LINE CHART (WORM) */}
-        <div className="col-span-1 md:col-span-2 bg-card border border-border rounded-2xl p-4 shadow-sm relative">
-          <h4 className="text-foreground text-sm font-bold text-center mb-1">
-            Run Rate Progression
-          </h4>
-          <p className="text-[10px] text-muted-foreground text-center mb-3 italic">
-            *Trendline based on average run rate
-          </p>
-          <div className="h-70 w-full">
-            <Line data={lineData} options={lineOptions} />
+    <section className="mt-8 space-y-4" aria-label="Match analytics">
+      <h3 className="font-display text-xl font-bold">Match analytics</h3>
+      <div className="foundation-card p-4">
+        <h4 className="mb-3 text-sm font-semibold">Recorded innings totals</h4>
+        <div className="h-46">
+          <Bar
+            aria-label={captions}
+            role="img"
+            data={{
+              labels: teams.map(({ name }) => name),
+              datasets: [{ label: "Runs", data: teams.map(({ runs }) => runs), backgroundColor: chart.series.slice(0, 2), borderRadius: 5 }],
+            }}
+            options={{
+              ...base,
+              indexAxis: "y",
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, grid: { color: chart.grid }, ticks: { color: chart.text, precision: 0 } },
+                y: { grid: { display: false }, ticks: { color: chart.text } },
+              },
+            }}
+          />
+        </div>
+      </div>
+      <div className="grid min-w-0 gap-4 md:grid-cols-2">
+        <div className="foundation-card min-w-0 p-4">
+          <h4 className="mb-3 text-sm font-semibold">Team comparison</h4>
+          <div className="h-56">
+            <Radar
+              role="img"
+              aria-label={teams.map((team) => `${team.name}, ${team.runs} runs, ${team.balls} balls, ${team.fours} fours, ${team.sixes} sixes, ${team.wickets} wickets lost`).join(". ")}
+              data={{
+                labels: ["Runs", "Legal balls", "Fours", "Sixes", "Wickets lost"],
+                datasets: teams.map((team, i) => ({
+                  label: team.name,
+                  data: [team.runs, team.balls, team.fours, team.sixes, team.wickets],
+                  borderColor: chart.series[i],
+                  backgroundColor: chart.series[i] + "28",
+                  borderWidth: 2,
+                })),
+              }}
+              options={{
+                ...base,
+                scales: { r: { grid: { color: chart.grid }, angleLines: { color: chart.grid }, pointLabels: { color: chart.text }, ticks: { display: false } } },
+                plugins: { legend },
+              }}
+            />
           </div>
         </div>
-
-        {/* RADAR CHART */}
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-sm">
-          <h4 className="text-foreground text-sm font-bold text-center mb-4">
-            Team Comparison
-          </h4>
-          <div className="h-62.5 w-full">
-            <Radar data={radarData} options={radarOptions} />
-          </div>
-        </div>
-
-        {/* POLAR CHART */}
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-sm">
-          <h4 className="text-foreground text-sm font-bold text-center mb-4">
-            Match Run Composition
-          </h4>
-          <div className="h-62.5 w-full flex justify-center">
-            <PolarArea data={polarData} options={polarOptions} />
+        <div className="foundation-card min-w-0 p-4">
+          <h4 className="mb-3 text-sm font-semibold">Run composition</h4>
+          <div className="h-56">
+            <PolarArea
+              role="img"
+              aria-label={`Runs from fours: ${fours}. Runs from sixes: ${sixes}. Other runs: ${other}.`}
+              data={{
+                labels: ["Fours", "Sixes", "Other runs"],
+                datasets: [{ data: [fours, sixes, other], backgroundColor: [chart.series[1], chart.series[4], chart.series[0]], borderColor: chart.surface }],
+              }}
+              options={{ ...base, scales: { r: { grid: { color: chart.grid }, ticks: { display: false } } }, plugins: { legend } }}
+            />
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
-};
-
-export default MatchAnalytics;
+}

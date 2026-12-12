@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Phone, Lock, User, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { z } from "zod";
 import { Register } from "../../Api/Auth";
-import toast from "react-hot-toast";
+import { notify } from "@/lib/notifications";
 import { getApiError } from "../../utils/apiError";
 
 interface SignUpFormProps {
@@ -96,7 +96,7 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
 
       // Show success message and transition to Login form
       setRegSuccess("Account created successfully! Please sign in.");
-      toast.success("Account created successfully!");
+      notify.success("Account created successfully!");
 
       // Clear form
       setRegName("");
@@ -111,7 +111,7 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
       }, 2000);
     } catch (err) {
       setRegError(getApiError(err, "Registration failed."));
-      toast.error("Unable to create account, Registration failed!");
+      notify.error("Unable to create account, Registration failed!");
     } finally {
       setIsRegistering(false);
     }
@@ -140,8 +140,9 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
             maxLength={20}
             value={regName}
             onChange={handleNameChange} // 🔥 Updated onChange
+            aria-label="Full name"
             placeholder="Full Name"
-            className="w-full bg-card-hover border border-border rounded-xl py-3 pl-11 pr-4 text-sm text-foreground outline-none focus:border-primary transition-colors"
+            className="w-full bg-card-hover border border-input rounded-xl py-3 pl-11 pr-4 text-sm text-foreground outline-none focus:border-primary transition-colors"
           />
         </div>
 
@@ -154,8 +155,9 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
             maxLength={10}
             value={regPhone}
             onChange={handlePhoneChange}
+            aria-label="Phone number"
             placeholder="Phone Number"
-            className="w-full bg-card-hover border border-border rounded-xl py-3 pl-11 pr-4 text-sm text-foreground outline-none focus:border-primary transition-colors"
+            className="w-full bg-card-hover border border-input rounded-xl py-3 pl-11 pr-4 text-sm text-foreground outline-none focus:border-primary transition-colors"
           />
         </div>
 
@@ -168,12 +170,14 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
             maxLength={16}
             value={regPassword}
             onChange={handlePasswordChange} // 🔥 Updated onChange
+            aria-label="Password"
             placeholder="Password"
-            className="w-full bg-card-hover border border-border rounded-xl py-3 pl-11 pr-10 text-sm text-foreground outline-none focus:border-primary transition-colors"
+            className="w-full bg-card-hover border border-input rounded-xl py-3 pl-11 pr-10 text-sm text-foreground outline-none focus:border-primary transition-colors"
           />
           {/* Toggle Visibility Button */}
           <button
             type="button"
+            aria-label={showPassword ? "Hide password" : "Show password"}
             onClick={() => setShowPassword(!showPassword)}
             className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
           >
@@ -202,7 +206,7 @@ const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
         <button
           type="submit"
           disabled={isRegistering}
-          className="w-full py-3 mt-2 rounded-xl bg-primary hover:bg-primary-hover text-background transition-colors font-semibold flex items-center justify-center gap-2 disabled:opacity-70"
+          className="w-full py-3 mt-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground transition-colors font-semibold flex items-center justify-center gap-2 disabled:opacity-70"
         >
           {isRegistering ? "Creating Account..." : "Create Account"}{" "}
           <ArrowRight className="w-4 h-4" />
