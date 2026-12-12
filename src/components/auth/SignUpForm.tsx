@@ -1,229 +1,76 @@
 import { useState } from "react";
-import { Phone, Lock, User, ArrowRight, Eye, EyeOff } from "lucide-react";
-import { z } from "zod";
-import { Register } from "../../Api/Auth";
+import type { FormEvent } from "react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Register } from "@/Api/Auth";
+import { registerSecure, validateNewPassword } from "@/Api/EmailAuth";
+import { issuedCode } from "@/lib/emailVerification";
+import type { AuthFlow } from "@/lib/emailVerification";
+import { getApiError } from "@/utils/apiError";
 import { notify } from "@/lib/notifications";
-import { getApiError } from "../../utils/apiError";
 
-interface SignUpFormProps {
+export default function SignUpForm({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: {
   isSignUp: boolean;
-  setIsSignUp: (val: boolean) => void;
-}
+  setIsSignUp: (value: boolean) => void;
+  emailEnabled: boolean;
+  ready: boolean;
+  onFlow: (flow: AuthFlow) => void;
+}) {
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-// 🔥 1. Define Zod Schemas for all fields
-const nameSchema = z
-  .string()
-  .min(1, "Full name is required.")
-  .max(20, "Name cannot exceed 20 characters.")
-  .regex(/^[A-Za-z\s]+$/, "Name can only contain letters and spaces.");
-
-const phoneSchema = z
-  .string()
-  .regex(
-    /^[1-9]\d{9}$/,
-    "Phone number must be exactly 10 digits and cannot start with 0.",
-  );
-
-const passwordSchema = z
-  .string()
-  .min(6, "Password must be at least 6 characters.")
-  .max(16, "Password cannot exceed 16 characters.");
-
-const SignUpForm = ({ isSignUp, setIsSignUp }: SignUpFormProps) => {
-  const [regName, setRegName] = useState("");
-  const [regPhone, setRegPhone] = useState("");
-  const [regPassword, setRegPassword] = useState("");
-  const [regError, setRegError] = useState("");
-  const [regSuccess, setRegSuccess] = useState("");
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-
-  // 🔥 2. Real-time Input Restrictors
-  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let val = e.target.value.replace(/[0-9]/g, ""); // Strip out any numbers
-    if (val.length > 20) {
-      val = val.slice(0, 20); // Limit to 20 chars
-    }
-    setRegName(val);
-  };
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let val = e.target.value.replace(/\D/g, ""); // Remove non-numeric characters
-    if (val.startsWith("0")) {
-      val = val.slice(1); // Prevent leading 0
-    }
-    if (val.length > 10) {
-      val = val.slice(0, 10); // Limit to exactly 10 digits
-    }
-    setRegPhone(val);
-  };
-
-  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let val = e.target.value;
-    if (val.length > 16) {
-      val = val.slice(0, 16); // Limit to exactly 16 characters
-    }
-    setRegPassword(val);
-  };
-
-  const handleSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRegError("");
-    setRegSuccess("");
-
-    // 🔥 3. Validate ALL fields with Zod before submitting
-    const nameValidation = nameSchema.safeParse(regName);
-    if (!nameValidation.success) {
-      setRegError(nameValidation.error.issues[0].message);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !ready) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const name = String(fields.get("name")).trim();
+    const phone = String(fields.get("phone"));
+    const password = String(fields.get("password"));
+    setError("");
+    if (!name || !/^[1-9]\d{9}$/.test(phone)) {
+      setError("Enter your name and a valid 10-digit phone number.");
       return;
     }
-
-    const phoneValidation = phoneSchema.safeParse(regPhone);
-    if (!phoneValidation.success) {
-      setRegError(phoneValidation.error.issues[0].message);
-      return;
-    }
-
-    const passwordValidation = passwordSchema.safeParse(regPassword);
-    if (!passwordValidation.success) {
-      setRegError(passwordValidation.error.issues[0].message);
-      return;
-    }
-
+    const invalid = emailEnabled ? validateNewPassword(password, String(fields.get("confirm")))
+      : password.length < 6 || password.length > 16 ? "Use a password between 6 and 16 characters." : "";
+    if (invalid) { setError(invalid); return; }
+    setBusy(true);
     try {
-      setIsRegistering(true);
-      await Register(regName, regPhone, regPassword);
-
-      // Show success message and transition to Login form
-      setRegSuccess("Account created successfully! Please sign in.");
-      notify.success("Account created successfully!");
-
-      // Clear form
-      setRegName("");
-      setRegPhone("");
-      setRegPassword("");
-      setShowPassword(false); // Reset visibility
-
-      // Switch to sign-in view after a short delay
-      setTimeout(() => {
+      if (emailEnabled) {
+        const challenge = await registerSecure({ name, phone_no: phone, email: String(fields.get("email")).trim(), password });
+        form.reset();
+        onFlow(issuedCode(challenge, "registration"));
+      } else {
+        await Register(name, phone, password);
+        form.reset();
         setIsSignUp(false);
-        setRegSuccess("");
-      }, 2000);
-    } catch (err) {
-      setRegError(getApiError(err, "Registration failed."));
-      notify.error("Unable to create account, Registration failed!");
-    } finally {
-      setIsRegistering(false);
-    }
-  };
+        notify.success("Account created. You can now sign in.");
+      }
+    } catch (cause) {
+      setError(getApiError(cause, "Registration could not be completed."));
+    } finally { setBusy(false); }
+  }
 
-  return (
-    <div
-      className={`absolute top-0 left-0 w-full h-full flex flex-col justify-center p-8 md:p-12 transition-all duration-500 ${!isSignUp ? "opacity-0 invisible scale-95" : "opacity-100 visible scale-100 delay-200"}`}
-    >
-      <div className="mb-8 text-center md:text-left">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground mb-1.5">
-          Create Account
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Join us and start managing your matches
-        </p>
-      </div>
-
-      <form className="space-y-4" onSubmit={handleSignUp}>
-        {/* Full Name Input */}
-        <div className="relative">
-          <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="text"
-            required
-            maxLength={20}
-            value={regName}
-            onChange={handleNameChange} // 🔥 Updated onChange
-            aria-label="Full name"
-            placeholder="Full Name"
-            className="w-full bg-card-hover border border-input rounded-xl py-3 pl-11 pr-4 text-sm text-foreground outline-none focus:border-primary transition-colors"
-          />
-        </div>
-
-        {/* Phone Input */}
-        <div className="relative">
-          <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="tel"
-            required
-            maxLength={10}
-            value={regPhone}
-            onChange={handlePhoneChange}
-            aria-label="Phone number"
-            placeholder="Phone Number"
-            className="w-full bg-card-hover border border-input rounded-xl py-3 pl-11 pr-4 text-sm text-foreground outline-none focus:border-primary transition-colors"
-          />
-        </div>
-
-        {/* Password Input */}
-        <div className="relative">
-          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type={showPassword ? "text" : "password"}
-            required
-            maxLength={16}
-            value={regPassword}
-            onChange={handlePasswordChange} // 🔥 Updated onChange
-            aria-label="Password"
-            placeholder="Password"
-            className="w-full bg-card-hover border border-input rounded-xl py-3 pl-11 pr-10 text-sm text-foreground outline-none focus:border-primary transition-colors"
-          />
-          {/* Toggle Visibility Button */}
-          <button
-            type="button"
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
-          >
-            {showPassword ? (
-              <EyeOff className="w-4 h-4" />
-            ) : (
-              <Eye className="w-4 h-4" />
-            )}
-          </button>
-        </div>
-
-        {/* Error Message */}
-        {regError && (
-          <div className="text-destructive text-xs font-semibold px-1">
-            {regError}
-          </div>
-        )}
-
-        {/* Success Message */}
-        {regSuccess && (
-          <div className="text-primary text-xs font-semibold px-1">
-            {regSuccess}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={isRegistering}
-          className="w-full py-3 mt-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground transition-colors font-semibold flex items-center justify-center gap-2 disabled:opacity-70"
-        >
-          {isRegistering ? "Creating Account..." : "Create Account"}{" "}
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </form>
-
-      <div className="mt-6 text-center text-xs text-muted-foreground md:hidden">
-        Already have an account?{" "}
-        <button
-          onClick={() => setIsSignUp(false)}
-          className="text-primary font-semibold hover:underline"
-        >
-          Sign In
-        </button>
-      </div>
-    </div>
-  );
-};
-
-export default SignUpForm;
+  return <div className={`absolute inset-0 flex flex-col justify-center overflow-y-auto p-5 md:p-12 transition-all duration-500 ${isSignUp ? "opacity-100 visible scale-100 delay-200" : "opacity-0 invisible scale-95"}`}>
+    <header className="mb-3 text-center md:text-left"><h1 className="text-2xl font-bold tracking-tight">Create Account</h1>
+      <p className="text-sm text-muted-foreground">{emailEnabled ? "Verify an email to activate your cricket profile." : "Join InstantWicket to score and follow matches."}</p></header>
+    <form className="product-form" onSubmit={submit} aria-busy={busy}>
+      <label>Full name<input name="name" autoComplete="name" required maxLength={60}/></label>
+      {emailEnabled && <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>}
+      <label>Phone number<input name="phone" type="tel" autoComplete="tel" inputMode="numeric" pattern="[1-9][0-9]{9}" required maxLength={10}/></label>
+      <label>Password<span className="relative"><input name="password" type={passwordVisible ? "text" : "password"} autoComplete="new-password"
+        maxLength={emailEnabled ? 72 : 16} required className="pr-10!"/>
+        <button type="button" onClick={() => setPasswordVisible(!passwordVisible)} aria-label={passwordVisible ? "Hide password" : "Show password"}
+          className="absolute inset-y-0 right-1 px-3">{passwordVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>
+      {emailEnabled && <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" maxLength={72} required/></label>}
+      {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+      <button className="product-button product-button--primary" type="submit" disabled={!ready || busy}>
+        {busy ? "Creating account…" : "Create Account"} <ArrowRight size={16} aria-hidden="true"/>
+      </button>
+    </form>
+    <p className="mt-3 flex justify-center gap-1 text-sm text-muted-foreground md:hidden">
+      Already have an account? <button className="font-semibold text-accent-ink underline" onClick={() => setIsSignUp(false)}>Sign In</button>
+    </p>
+  </div>;
+}
