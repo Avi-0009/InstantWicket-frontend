@@ -69,11 +69,3 @@ export const Logout = async () => {
   const response = await api.post("/auth/logout");
   return response.data;
 };
-
-export const ResetPassword = async (phone_no: string, password: string) => {
-  const response = await api.put("/auth/reset-password", {
-    phone_no,
-    password,
-  });
-  return response.data;
-};

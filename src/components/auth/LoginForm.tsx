@@ -3,8 +3,6 @@ import {
   Phone,
   Lock,
   ArrowRight,
-  ShieldCheck,
-  KeyRound,
   ChevronLeft,
   Eye,
   EyeOff,
@@ -12,7 +10,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuthStore } from "../../store/useAuthStore";
-import { Login, ResetPassword } from "../../Api/Auth";
+import { Login } from "../../Api/Auth";
 import { notify } from "@/lib/notifications";
 import { getApiError } from "../../utils/apiError";
 
@@ -52,15 +50,7 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [showLoginPassword, setShowLoginPassword] = useState(false);
 
-  // --- Forgot Password State ---
   const [isForgotMode, setIsForgotMode] = useState(false);
-  const [forgotStep, setForgotStep] = useState<1 | 2 | 3>(1);
-  const [otp, setOtp] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [forgotError, setForgotError] = useState("");
-  const [forgotSuccess, setForgotSuccess] = useState("");
-  const [isResetting, setIsResetting] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let val = e.target.value.replace(/\D/g, "");
@@ -116,70 +106,6 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
     }
   };
 
-  const handleForgotFlow = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setForgotError("");
-
-    if (forgotStep === 1) {
-      const phoneValidation = phoneSchema.safeParse(loginPhone);
-      if (!phoneValidation.success) {
-        setForgotError(phoneValidation.error.issues[0].message);
-        return;
-      }
-      setForgotStep(2);
-    } else if (forgotStep === 2) {
-      if (otp !== "8080") {
-        setForgotError("Invalid OTP. Try 8080.");
-        notify.error("OTP is incorrect, Please try again!");
-        return;
-      }
-      setForgotStep(3);
-    } else if (forgotStep === 3) {
-      // 🔥 Validate New Password with Zod
-      const passwordValidation = passwordSchema.safeParse(newPassword);
-      if (!passwordValidation.success) {
-        setForgotError(passwordValidation.error.issues[0].message);
-        notify.error(passwordValidation.error.issues[0].message);
-        return;
-      }
-
-      try {
-        setIsResetting(true);
-        await ResetPassword(loginPhone, newPassword);
-        setForgotSuccess("Password updated successfully!");
-        notify.success("Password updated successfully!");
-
-        setTimeout(() => {
-          setIsForgotMode(false);
-          setForgotStep(1);
-          setOtp("");
-          setNewPassword("");
-          setLoginPassword("");
-          setForgotSuccess("");
-          setShowNewPassword(false);
-        }, 2000);
-      } catch (err) {
-        setForgotError(getApiError(err, "Failed to reset password."));
-        notify.error("Try again!");
-      } finally {
-        setIsResetting(false);
-      }
-    }
-  };
-
-  const resetForgotState = () => {
-    setIsForgotMode(false);
-    setForgotStep(1);
-    setOtp("");
-    setNewPassword("");
-    setForgotError("");
-    setLoginError("");
-    setShowNewPassword(false);
-  };
-
-  // ---------------------------------------------------------------------------
-  // FORGOT PASSWORD RENDER
-  // ---------------------------------------------------------------------------
   if (isForgotMode) {
     return (
       <div
@@ -190,106 +116,21 @@ const LoginForm = ({ isSignUp, setIsSignUp }: LoginFormProps) => {
         }`}
       >
         <button
-          onClick={resetForgotState}
+          onClick={() => setIsForgotMode(false)}
           className="flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground mb-8 transition-colors w-fit"
         >
-          <ChevronLeft className="w-4 h-4" /> Back to Login
+          <ChevronLeft className="w-4 h-4" /> Back to sign in
         </button>
 
-        <div className="mb-8 text-center md:text-left">
+        <div className="text-center md:text-left" role="status">
           <h1 className="text-2xl font-bold tracking-tight text-foreground mb-1">
-            Reset Password
+            Password recovery unavailable
           </h1>
           <p className="text-muted-foreground text-sm">
-            {forgotStep === 1 && "Enter your phone number to receive an OTP."}
-            {forgotStep === 2 && `Enter the 4-digit OTP sent to ${loginPhone}`}
-            {forgotStep === 3 && "Create a secure new password."}
+            Password recovery is temporarily unavailable. You can still sign in
+            with your existing password.
           </p>
         </div>
-
-        <form className="space-y-5" onSubmit={handleForgotFlow}>
-          {forgotStep === 1 && (
-            <div className="relative animate-in fade-in slide-in-from-right-4 duration-300">
-              <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                type="tel"
-                required
-                value={loginPhone}
-                onChange={handlePhoneChange}
-                aria-label="Phone number"
-                placeholder="Phone Number"
-                className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
-              />
-            </div>
-          )}
-
-          {forgotStep === 2 && (
-            <div className="relative animate-in fade-in slide-in-from-right-4 duration-300">
-              <ShieldCheck className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-              <input
-                type="text"
-                required
-                maxLength={4}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                placeholder="○ ○ ○ ○"
-                className="flex h-14 w-full rounded-md border border-input bg-transparent pl-12 pr-4 py-2 text-2xl text-center tracking-[0.75em] ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all font-mono"
-              />
-            </div>
-          )}
-
-          {forgotStep === 3 && (
-            <div className="relative animate-in fade-in slide-in-from-right-4 duration-300">
-              <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                type={showNewPassword ? "text" : "password"}
-                required
-                maxLength={16} // 🔥 Hardware limit
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                aria-label="New password"
-                placeholder="New Password"
-                className="flex h-11 w-full rounded-md border border-input bg-card pl-10 pr-10 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
-              />
-              <button
-                type="button"
-                aria-label={showNewPassword ? "Hide new password" : "Show new password"}
-                onClick={() => setShowNewPassword(!showNewPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
-              >
-                {showNewPassword ? (
-                  <EyeOff className="w-4 h-4" />
-                ) : (
-                  <Eye className="w-4 h-4" />
-                )}
-              </button>
-            </div>
-          )}
-
-          {forgotError && (
-            <div className="text-destructive text-sm font-medium px-1 animate-in fade-in">
-              {forgotError}
-            </div>
-          )}
-          {forgotSuccess && (
-            <div className="text-primary text-sm font-medium px-1 animate-in fade-in">
-              {forgotSuccess}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isResetting || (forgotStep === 3 && forgotSuccess !== "")}
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 w-full mt-2"
-          >
-            {isResetting
-              ? "Updating..."
-              : forgotStep === 3
-                ? "Update Password"
-                : "Next Step"}
-            <ArrowRight className="w-4 h-4 ml-2" />
-          </button>
-        </form>
       </div>
     );
   }
