@@ -2,7 +2,7 @@ import { isAxiosError } from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./Auth";
 
-export type Purpose = "registration" | "enrollment" | "recovery";
+export type Purpose = "registration" | "recovery";
 
 export interface Challenge {
   challenge_id: string;
@@ -14,11 +14,6 @@ export interface Challenge {
 export interface AuthSession {
   token: string;
   user: { id: string; name: string; phone_no: string; email?: string; email_verified_at?: string; avatar?: string; profile_picture?: string };
-}
-
-export interface Enrollment {
-  enrollment_token: string;
-  expires_in: number;
 }
 
 const publicRequest = { headers: { Authorization: false } };
@@ -37,15 +32,11 @@ export const useEmailAuth = () => useQuery({
 });
 
 export async function loginSecure(identifier: string, password: string) {
-  return (await api.post<AuthSession | Enrollment>("/auth/login", { identifier, password }, publicRequest)).data;
+  return (await api.post<AuthSession>("/auth/login", { identifier, password }, publicRequest)).data;
 }
 
 export async function registerSecure(input: { name: string; phone_no: string; email: string; password: string }) {
   return (await api.post<Challenge>("/auth/register", input, publicRequest)).data;
-}
-
-export async function startEnrollment(enrollment_token: string, email: string) {
-  return (await api.post<Challenge>("/auth/enrollment/start", { enrollment_token, email }, publicRequest)).data;
 }
 
 export async function startRecovery(email: string) {

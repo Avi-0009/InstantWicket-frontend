@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../Api/Auth";
+import { useAuthStore } from "@/store/useAuthStore";
 import type { LiveScoreboard, Match, MatchesResponse, MatchStatus } from "../types/api";
 
 export const fetchMatchesApi = async (
@@ -33,6 +34,27 @@ export const useMatches = (
     refetchInterval: options.refetchInterval,
     placeholderData: options.keepPrevious === false ? undefined : (previousData) => previousData,
   });
+
+export const homepageMatchesKey = ["homepageMatches"] as const;
+
+export function useHomepageMatches(userId: string | undefined, page: number, limit: number, status: MatchStatus | "all",
+  options: { refetchInterval?: number | false; enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...homepageMatchesKey, userId, page, limit, status],
+    enabled: !!userId && options.enabled !== false,
+    refetchInterval: options.refetchInterval,
+    queryFn: async ({ signal }) => {
+      const before = useAuthStore.getState();
+      if (!before.isAuthenticated || !before.token || before.user?.id !== userId) throw new Error("Sign in to load your matches.");
+      const { data } = await api.get<MatchesResponse>("/matches/mine", {
+        signal, params: { page, limit, ...(status !== "all" ? { status } : {}) },
+      });
+      const after = useAuthStore.getState();
+      if (after.token !== before.token || after.user?.id !== userId) throw new Error("The active session changed.");
+      return data;
+    },
+  });
+}
 
 export const useMatchLive = (matchId: string | undefined, refetchInterval: number | false) =>
   useQuery({

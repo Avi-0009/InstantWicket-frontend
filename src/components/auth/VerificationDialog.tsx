@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { isAxiosError } from "axios";
 import { getApiError } from "@/utils/apiError";
 import {
-  resendCode, resetPassword, startEnrollment, startRecovery, validateNewPassword, verifyCode,
+  resendCode, resetPassword, startRecovery, validateNewPassword, verifyCode,
 } from "@/Api/EmailAuth";
 import type { AuthSession } from "@/Api/EmailAuth";
 import { issuedCode } from "@/lib/emailVerification";
@@ -31,8 +31,7 @@ export default function VerificationDialog({ flow, onChange, onSession }: {
 
   const remaining = "expiresAt" in flow ? Math.max(0, Math.ceil((flow.expiresAt - now) / 1000)) : null;
   const resendRemaining = flow.step === "code" ? Math.max(0, Math.ceil((flow.resendAt - now) / 1000)) : 0;
-  const heading = flow.step === "enrollment" ? "Add your verified email"
-    : flow.step === "request" ? "Recover your account"
+  const heading = flow.step === "request" ? "Recover your account"
     : flow.step === "code" ? "Enter your email code"
     : flow.step === "password" ? "Choose a new password" : "Password changed";
 
@@ -53,9 +52,7 @@ export default function VerificationDialog({ flow, onChange, onSession }: {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void run(async () => {
-      if (flow.step === "enrollment") {
-        onChange(issuedCode(await startEnrollment(flow.pending.enrollment_token, String(data.get("email"))), "enrollment", flow.pending));
-      } else if (flow.step === "request") {
+      if (flow.step === "request") {
         onChange(issuedCode(await startRecovery(String(data.get("email"))), "recovery"));
       } else if (flow.step === "code") {
         const result = await verifyCode(flow.challenge, flow.purpose, code);
@@ -76,14 +73,13 @@ export default function VerificationDialog({ flow, onChange, onSession }: {
   return <Dialog.Root open onOpenChange={(open) => { if (!open && !busy) onChange(null); }}>
     <Dialog.Portal><Dialog.Overlay className="product-overlay"/><Dialog.Content className="product-dialog" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
       <Dialog.Title>{heading}</Dialog.Title>
-      <Dialog.Description>{flow.step === "enrollment" ? "Verify an email to continue using the same cricket profile, matches and statistics."
-        : flow.step === "request" ? "Enter your verified email. If it is eligible, we will send a recovery code."
+      <Dialog.Description>{flow.step === "request" ? "Enter your verified email. If it is eligible, we will send a recovery code."
         : flow.step === "code" ? "If eligible, you will receive a six-digit code. Keep the code private."
         : flow.step === "password" ? "Use at least 12 characters. Your existing sessions will end." : "Sign in again with your new password."}</Dialog.Description>
       <Dialog.Close className="product-dialog-close" disabled={busy} aria-label="Close verification"><X size={20}/></Dialog.Close>
       {flow.step === "done" ? <button className="product-button product-button--primary" onClick={() => onChange(null)}>Back to sign in</button> :
         <form key={flow.step} className="product-form" onSubmit={submit} aria-busy={busy}>
-          {(flow.step === "request" || flow.step === "enrollment") && <label>Email address<input ref={field} type="email" name="email" autoComplete="email" maxLength={254} required disabled={busy}/></label>}
+          {flow.step === "request" && <label>Email address<input ref={field} type="email" name="email" autoComplete="email" maxLength={254} required disabled={busy}/></label>}
           {flow.step === "code" && <>
             <label>Verification code<input ref={field} name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code}
               onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -91,10 +87,10 @@ export default function VerificationDialog({ flow, onChange, onSession }: {
               required disabled={busy} className="tracking-[.45em] font-mono"/></label>
             <p>{remaining === 0 ? "This code has expired. Start again to request a new code." : "Code expires in " + Math.floor((remaining ?? 0) / 60) + ":" + String((remaining ?? 0) % 60).padStart(2, "0") + "."}</p>
             <button type="button" className="product-button" disabled={busy || resendRemaining > 0 || remaining === 0}
-              onClick={() => void run(async () => { onChange(issuedCode(await resendCode(flow.challenge), flow.purpose, flow.pending)); setCode(""); field.current?.focus(); })}>
+              onClick={() => void run(async () => { onChange(issuedCode(await resendCode(flow.challenge), flow.purpose)); setCode(""); field.current?.focus(); })}>
               {resendRemaining > 0 ? "Resend in " + resendRemaining + " seconds" : "Resend code"}</button>
-            {flow.purpose !== "registration" && <button type="button" className="product-link" disabled={busy || (!!flow.pending && resendRemaining > 0)}
-              onClick={() => { setCode(""); setError(""); onChange(flow.pending ? { step: "enrollment", pending: flow.pending } : { step: "request" }); }}>Use a different email</button>}
+            {flow.purpose !== "registration" && <button type="button" className="product-link" disabled={busy}
+              onClick={() => { setCode(""); setError(""); onChange({ step: "request" }); }}>Use a different email</button>}
           </>}
           {flow.step === "password" && <>
             <label>New password<input ref={field} name="password" type="password" autoComplete="new-password" maxLength={72} required disabled={busy}/></label>

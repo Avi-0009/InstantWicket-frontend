@@ -13,7 +13,7 @@ import { isAxiosError } from "axios";
 import { useAuthStore } from "../../store/useAuthStore";
 import { Login } from "../../Api/Auth";
 import { loginSecure } from "@/Api/EmailAuth";
-import type { AuthSession, Enrollment } from "@/Api/EmailAuth";
+import type { AuthSession } from "@/Api/EmailAuth";
 import type { AuthFlow } from "@/lib/emailVerification";
 import { notify } from "@/lib/notifications";
 import { authReturnPath } from "@/lib/authReturn";
@@ -91,9 +91,8 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
 
     try {
       setIsLoggingIn(true);
-      const data: AuthSession | Enrollment = emailEnabled ? await loginSecure(identifier, loginPassword) : await Login(identifier, loginPassword);
+      const data: AuthSession = emailEnabled ? await loginSecure(identifier, loginPassword) : await Login(identifier, loginPassword);
       setLoginPassword("");
-      if ("enrollment_token" in data) { onFlow({ step: "enrollment", pending: data }); return; }
       login(
         {
           id: data.user.id,
@@ -161,7 +160,7 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
           Welcome Back
         </h1>
         <p className="text-muted-foreground text-sm">
-          Sign in to access your matches
+          {emailEnabled ? "Phone-only accounts need an ownership review before email sign-in." : "Sign in to access your matches"}
         </p>
       </div>
 

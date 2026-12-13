@@ -107,7 +107,7 @@ const notices: Record<FeedState, string> = {
   empty: "No matches in this view.",
 };
 
-export function FeedNotice({ kind, onRetry }: { kind: FeedState; onRetry?: () => void }) {
+export function FeedNotice({ kind, onRetry, emptyTitle, emptyDetail }: { kind: FeedState; onRetry?: () => void; emptyTitle?: string; emptyDetail?: string }) {
   if (kind === "loading") {
     return (
       <div className="mm-feed-skeleton" role="status" aria-label={notices.loading}>
@@ -119,7 +119,8 @@ export function FeedNotice({ kind, onRetry }: { kind: FeedState; onRetry?: () =>
     <div className="mm-feed-notice">
       {kind === "error" && <CircleAlert size={18} aria-hidden="true" />}
       <div>
-        <strong>{notices[kind]}</strong>
+        <strong>{kind === "empty" ? emptyTitle ?? notices[kind] : notices[kind]}</strong>
+        {kind === "empty" && emptyDetail && <p>{emptyDetail}</p>}
         {kind === "offline" && <p>Scores will refresh when you reconnect.</p>}
       </div>
       {kind === "error" && onRetry && (
@@ -136,8 +137,9 @@ export function StandbyFeature({ kind, userId, onRetry }: { kind: FeedState; use
         <div className="mm-feature-skeleton" role="status" aria-label="Loading featured match"><i /><i /><i /><i /></div>
       ) : (
         <>
-          <h2>{kind === "empty" ? "No featured match" : notices[kind]}</h2>
-          {kind === "empty" && <Link className="mm-yellow-action" to={userId ? "/new-match" : "/matches"}>{userId ? "New match" : "Browse matches"} <ArrowRight size={17} aria-hidden="true" /></Link>}
+          <h2>{kind === "empty" ? userId ? "Your next match starts here" : "Make it your matchday" : notices[kind]}</h2>
+          {kind === "empty" && <p>{userId ? "Host a match or get assigned as umpire to see it here." : "Sign in for your matchday, or browse public scores in All matches."}</p>}
+          {kind === "empty" && <Link className="mm-yellow-action" to={userId ? "/new-match" : "/auth"}>{userId ? "New match" : "Sign in"} <ArrowRight size={17} aria-hidden="true" /></Link>}
           {kind === "error" && <button type="button" onClick={onRetry} className="mm-yellow-action">Retry <RefreshCw size={15} aria-hidden="true" /></button>}
           {kind === "offline" && <p>Scores will refresh when you reconnect.</p>}
         </>

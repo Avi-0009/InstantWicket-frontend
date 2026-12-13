@@ -1,3 +1,4 @@
+import { homepageMatchesKey } from "./useMatchQueries";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "../Api/Auth"; // Adjust path if needed
@@ -49,6 +50,7 @@ export const useCreateMatch = () => {
     onSuccess: () => {
       // Both list variants are keyed differently; invalidate each.
       queryClient.invalidateQueries({ queryKey: ["matches"] });
+      queryClient.invalidateQueries({ queryKey: homepageMatchesKey });
       queryClient.invalidateQueries({ queryKey: ["matchesList"] });
     },
   });

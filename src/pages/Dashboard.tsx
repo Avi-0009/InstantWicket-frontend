@@ -4,7 +4,7 @@ import { ArrowUpRight, Plus, RefreshCw } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { FeaturedMatch, FeedNotice, MatchFeedRow, StandbyFeature, type FeedState } from "@/components/home/MatchdayContent";
-import { useMatches, useMatchLive } from "@/hooks/useMatchQueries";
+import { useHomepageMatches, useMatchLive } from "@/hooks/useMatchQueries";
 import { usePageVisible } from "@/hooks/usePageVisible";
 import { usePlayerStats } from "@/hooks/usePlayerQueries";
 import { canScore, isUnderway } from "@/lib/matchday";
@@ -65,12 +65,16 @@ export default function Dashboard() {
   const online = useSyncExternalStore(observeOnline, readOnline, () => true);
   const reducedMotion = useReducedMotion();
   const [filter, setFilter] = useState<Filter>("all");
+  const [pagination, setPagination] = useState({ userId: user?.id, page: 1 });
+  const page = pagination.userId === user?.id ? pagination.page : 1;
+  const setPage = (next: number) => setPagination({ userId: user?.id, page: next });
 
-  const options = { refetchInterval: visible && online ? 12000 : false as const, keepPrevious: false };
-  const ongoing = useMatches(1, 8, "ongoing", options);
-  const completed = useMatches(1, 8, "completed", { ...options, refetchInterval: visible && online ? 30000 : false });
-  const combined = useMatches(1, 8, filter, { ...options, enabled: filter === "all" || filter === "abandoned" });
-  const feed = filter === "ongoing" ? ongoing : filter === "completed" ? completed : combined;
+  const options = { refetchInterval: visible && online ? 12000 : false as const };
+  const ongoing = useHomepageMatches(user?.id, 1, 8, "ongoing", options);
+  const completed = useHomepageMatches(user?.id, 1, 8, "completed", options);
+  const hasSeparatePage = page !== 1 || filter === "all" || filter === "abandoned";
+  const combined = useHomepageMatches(user?.id, page, 8, filter, { ...options, enabled: hasSeparatePage });
+  const feed = hasSeparatePage ? combined : filter === "ongoing" ? ongoing : completed;
 
   const active = ongoing.data?.matches ?? [];
   const latest = completed.data?.matches ?? [];
@@ -82,20 +86,20 @@ export default function Dashboard() {
   );
   const matches = feed.data?.matches ?? [];
 
-  const feedState: FeedState = !online ? "offline" : feed.isError ? "error" : feed.isPending ? "loading" : "empty";
-  const heroState: FeedState = !online ? "offline" : ongoing.isPending || completed.isPending ? "loading" :
+  const feedState: FeedState = !user ? "empty" : !online ? "offline" : feed.isError ? "error" : feed.isPending ? "loading" : "empty";
+  const heroState: FeedState = !user ? "empty" : !online ? "offline" : ongoing.isPending || completed.isPending ? "loading" :
     ongoing.isError || completed.isError ? "error" : "empty";
   const lastUpdate = board.dataUpdatedAt || ongoing.dataUpdatedAt;
   const unavailable = !online || ongoing.isError || (featured?.status === "ongoing" && board.isError);
-  const freshness = !online ? "Offline" : unavailable ? "Update unavailable" :
+  const freshness = !user ? "Public scores are in Matches" : !online ? "Offline" : unavailable ? "Update unavailable" :
     lastUpdate ? `Updated ${clock.format(lastUpdate)}` : "Checking scores…";
   const refreshing = ongoing.isFetching || completed.isFetching || feed.isFetching || board.isFetching;
 
   function refresh() {
-    if (refreshing || !online) return;
+    if (!user || refreshing || !online) return;
     void ongoing.refetch();
     void completed.refetch();
-    if (filter === "all" || filter === "abandoned") void combined.refetch();
+    if (hasSeparatePage) void combined.refetch();
     if (featured?.status === "ongoing") void board.refetch();
   }
 
@@ -116,7 +120,7 @@ export default function Dashboard() {
           ) : <StandbyFeature kind={heroState} userId={user?.id} onRetry={refresh} />}
           <div className="mm-freshness" data-unavailable={unavailable}>
             <span>{freshness}</span>
-            <button type="button" aria-label="Refresh scores" disabled={!online || refreshing} onClick={refresh}>
+            <button type="button" aria-label="Refresh scores" disabled={!user || !online || refreshing} onClick={refresh}>
               <RefreshCw size={13} aria-hidden="true" />
             </button>
           </div>
@@ -124,14 +128,14 @@ export default function Dashboard() {
 
         <section className="mm-feed" aria-labelledby="mm-around">
           <div className="mm-section-head">
-            <h2 id="mm-around">Around the ground</h2>
+            <h2 id="mm-around">Your matches</h2>
             <Link to="/matches" className="mm-text-action">All matches <ArrowUpRight size={14} aria-hidden="true" /></Link>
           </div>
-          <div className="mm-filters" role="group" aria-label="Filter matches">
+          {user && <div className="mm-filters" role="group" aria-label="Filter matches">
             {filters.map(({ id, label }) => (
-              <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+              <button key={id} type="button" aria-pressed={filter === id} onClick={() => { setFilter(id); setPage(1); }}>{label}</button>
             ))}
-          </div>
+          </div>}
           {matches.length ? (
             <>
               {feed.isError && <p className="mm-feed-stale">Could not refresh. Showing the last available scores.</p>}
@@ -145,7 +149,16 @@ export default function Dashboard() {
                 {matches.map((match) => <MatchFeedRow key={match.id} match={match} />)}
               </motion.ul>
             </>
-          ) : <FeedNotice kind={feedState} onRetry={() => { void feed.refetch(); }} />}
+          ) : <FeedNotice kind={feedState} onRetry={() => { if (user) void feed.refetch(); }}
+            emptyTitle={!user ? "Sign in to see your matches" : filter === "all" && page === 1 ? "No hosted or umpired matches yet" : "No matches in this view"}
+            emptyDetail={!user ? "Open All matches to watch public games and scorecards." : filter === "all" && page === 1 ? "Matches you host or are assigned to umpire will appear here." : undefined} />}
+          {user && (page > 1 || feed.data?.has_more) && (
+            <nav className="mm-filters" aria-label="Your match pages">
+              <button type="button" disabled={page === 1 || feed.isFetching} onClick={() => setPage(page - 1)}>Previous</button>
+              <span aria-live="polite">Page {page}{feed.data ? " · " + integer.format(feed.data.total) + " matches" : ""}</span>
+              <button type="button" disabled={!feed.data?.has_more || feed.isFetching} onClick={() => setPage(page + 1)}>Next</button>
+            </nav>
+          )}
         </section>
         <YourNumbers userId={user?.id} />
       </div>
