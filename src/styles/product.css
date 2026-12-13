@@ -71,3 +71,39 @@
 .career-page .product-segments button{flex:1 0 auto;padding-inline:clamp(5px,2vw,12px)}
 
 .score-sheet .text-primary,.wizard-step .text-primary{color:var(--accent-ink)}
+
+/* Match setup shares the product surfaces and theme tokens. */
+.fixture-step { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.fixture-step h2, .fixture-squad h3 { margin: 0; }
+.fixture-formats, .fixture-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.fixture-formats .product-button { min-height: 4rem; display: grid; place-content: center; gap: .25rem; }
+.fixture-setup [aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+.fixture-formats small, .fixture-check small, .fixture-squad small { font-size: .75rem; }
+.fixture-field { display: grid; gap: .35rem; min-width: 0; font-size: .85rem; font-weight: 650; }
+.fixture-field > span, .fixture-tray > strong { display: flex; align-items: center; gap: .45rem; }
+.fixture-field :is(input, select) { width: 100%; min-width: 0; min-height: 2.75rem; padding: .5rem .65rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--background); color: var(--foreground); }
+.fixture-check { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; }
+.fixture-check > span, .fixture-squad li span { display: grid; }
+.fixture-check input, .fixture-results input { accent-color: var(--primary); inline-size: 1.1rem; block-size: 1.1rem; }
+.fixture-browser, .fixture-guest, .fixture-review { display: grid; gap: .65rem; min-width: 0; }
+.fixture-review { border: 0; padding: 0; margin: 0; }
+.fixture-review legend { margin-bottom: .55rem; font-weight: 700; }
+.fixture-guest, .fixture-tray, .fixture-squad, .fixture-results { border: 1px solid var(--border); border-radius: .7rem; padding: .75rem; }
+.fixture-results { display: grid; gap: .3rem; max-height: 19rem; overflow: auto; }
+.fixture-results label, .fixture-squad li { display: flex; align-items: center; gap: .6rem; padding: .25rem 0; min-height: 2.75rem; border-bottom: 1px solid var(--border); }
+.fixture-results label span, .fixture-squad li span { margin-inline-end: auto; overflow-wrap: anywhere; }
+.fixture-results small, .fixture-note, .fixture-check small, .fixture-squad small { color: var(--muted-foreground); }
+.fixture-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-block: .55rem; }
+.fixture-chips button { overflow-wrap: anywhere; text-align: start; }
+.fixture-squad { display: grid; align-content: start; gap: .55rem; min-width: 0; }
+.fixture-squad ul { margin: 0; padding: 0; list-style: none; }
+.fixture-squad li button { min-height: 2.75rem; text-decoration: underline; text-underline-offset: .15rem; }
+.fixture-squad h3 { display: flex; justify-content: space-between; column-gap: .4rem; overflow-wrap: anywhere; }
+@media (max-width: 46rem) { .fixture-sides { grid-template-columns: minmax(0, 1fr); } }
+
+.fixture-final { display: grid; align-content: start; gap: .75rem; }
+.fixture-final dl { margin: 0; display: grid; gap: .35rem; }
+.fixture-final dl > div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-top: 1px solid var(--border); padding-block: .65rem; }
+.fixture-final dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; font-weight: 750; }
+.fixture-final dd small { display: block; font-weight: 500; color: var(--muted-foreground); }
+.fixture-final > .product-link { justify-self: start; }

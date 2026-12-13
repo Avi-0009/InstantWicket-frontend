@@ -34,6 +34,8 @@ export interface Match {
   overs_limit: number;
   status: MatchStatus | null;
   winner_team_id: string | null;
+  result_type?: "runs" | "wickets" | "tie" | "no_result" | null;
+  result_margin?: number | null;
   man_of_match: string | null;
   worst_player: string | null;
   umpire_id: string | null;

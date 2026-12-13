@@ -14,14 +14,15 @@ const matchPlayerSchema = z.object({
 });
 
 export const createMatchSchema = z.object({
+  request_id: z.uuid().optional(),
   team_a_name: z.string().min(1),
   team_b_name: z.string().min(1),
 
   // 🔴 FIX: Changed from team_a_player_ids to team_a_players (array of objects)
-  team_a_players: z.array(matchPlayerSchema),
-  team_b_players: z.array(matchPlayerSchema),
+  team_a_players: z.array(matchPlayerSchema).min(1).max(20),
+  team_b_players: z.array(matchPlayerSchema).min(1).max(20),
 
-  toss_winner_team_id: z.string(),
+  toss_winner_team_id: z.enum(["A", "B"]),
   toss_decision: z.enum(["bat", "bowl"]),
   allow_common_player: z.boolean(),
   allow_solo_batting: z.boolean(),

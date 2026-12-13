@@ -17,7 +17,7 @@ interface WicketFormProps {
   ) => void;
   onCancel: () => void;
   isSoloBattingActive?: boolean;
-  modifier: "WD" | "NB" | "BYE" | "LB" | null; // 🔥 Added for rules
+  modifier: import("./ScoringPad").BallModifier | null; // 🔥 Added for rules
   isFreeHit: boolean; // 🔥 Added for rules
 }
 
@@ -39,6 +39,8 @@ const WICKET_TYPES = [
     validOnWD: false,
     validOnFreeHit: false,
   },
+  { id: "caught_and_bowled", label: "Caught & bowled", needsFielder: false, canOutNonStriker: false, validOnWD: false, validOnFreeHit: false },
+  { id: "obstructing_the_field", label: "Obstructing the field", needsFielder: false, canOutNonStriker: true, validOnWD: true, validOnFreeHit: true },
   {
     id: "run_out",
     label: "Run Out",
@@ -128,24 +130,9 @@ export const WicketForm = ({
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {WICKET_TYPES.map((type) => {
-              // 🔥 LOGIC: Check if button should be disabled based on current modifier/free hit
-              const isDisabled =
-                isFreeHit || modifier === "NB"
-                  ? !type.validOnFreeHit
-                  : modifier === "WD" || modifier === "BYE" || modifier === "LB"
-                    ? type.id !== "run_out" &&
-                      type.id !== "stumped" &&
-                      type.id !== "hit_wicket"
-                    : false;
-
-              let isStrictlyDisabled = isDisabled;
-              // Stumping is invalid off a Bye or Leg Bye (Run out must be used)
-              if (
-                (modifier === "BYE" || modifier === "LB") &&
-                type.id === "stumped"
-              ) {
-                isStrictlyDisabled = true;
-              }
+              const isStrictlyDisabled = isFreeHit || modifier?.startsWith("NB") ? !type.validOnFreeHit :
+                modifier === "WD" ? !type.validOnWD :
+                (modifier === "BYE" || modifier === "LB") && !type.validOnFreeHit;
 
               return (
                 <button
@@ -157,6 +144,7 @@ export const WicketForm = ({
                     setOutBatter("striker");
                     setRunsCompleted(0);
                   }}
+                  type="button" aria-pressed={wicketType === type.id}
                   className={`py-2.5 px-2 rounded-xl text-xs font-bold transition-all border ${
                     isStrictlyDisabled
                       ? "opacity-30 blur-[0.5px] cursor-not-allowed bg-background/50 border-border/50"
@@ -173,7 +161,7 @@ export const WicketForm = ({
         </div>
 
         {/* 2. 🔥 NEW LOGIC: Run Out Runs Completed (Using your existing UI style) */}
-        {wicketType === "run_out" && (
+        {(wicketType === "run_out" || wicketType === "obstructing_the_field") && (
           <div className="animate-in slide-in-from-top-2 duration-200">
             <label className="text-[10px] font-bold text-destructive/80 uppercase tracking-widest mb-2 block">
               Runs completed before wicket?

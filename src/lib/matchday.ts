@@ -69,8 +69,14 @@ export function getChase(match: Match, live?: LiveScoreboard | null) {
 }
 
 export function matchResult(match: Match) {
+  if (match.result_type === "no_result") return "No result";
+  if (match.result_type === "tie") return "Match tied";
   const winner = matchTeams(match).find(({ id }) => id === match.winner_team_id);
-  if (winner) return `${winner.name} won`;
+  if (winner && match.result_margin && (match.result_type === "runs" || match.result_type === "wickets")) {
+    const unit = match.result_type === "runs" ? "run" : "wicket";
+    return winner.name + " won by " + match.result_margin + " " + unit + (match.result_margin === 1 ? "" : "s");
+  }
+  if (winner) return winner.name + " won";
   // Completed matches with no innings evidence can be closed manually.
   const [first, second] = matchTeams(match);
   if (first.hasInnings && second.hasInnings && first.runs !== null && first.runs === second.runs) return "Match tied";

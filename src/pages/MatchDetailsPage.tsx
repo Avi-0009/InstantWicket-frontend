@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowUpRight, Share2 } from "lucide-react";
+import { ArrowUpRight, Share2, Trophy } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/Api/Auth";
 import { ProductHeading, ProductLink, ProductState } from "@/components/common/ProductUI";
@@ -23,7 +23,7 @@ const tabs = ["Overview", "Scorecard", "Analytics", "Commentary", "Squads"] as c
 type Tab = typeof tabs[number];
 
 function Scorecard({ entries, opponents, total, wickets, balls }: { entries: ScorecardEntry[]; opponents: ScorecardEntry[]; total: number | null; wickets: number | null; balls: number | null }) {
-  const batters = entries.filter((entry) => entry.balls_played > 0 || entry.runs_scored > 0 || entry.is_out || entry.batting_status === "Batting");
+  const batters = entries.filter((entry) => entry.balls_played > 0 || entry.runs_scored > 0 || entry.is_out || ["Batting", "Not out", "Retired hurt"].includes(entry.batting_status ?? ""));
   const bowlers = opponents.filter((entry) => entry.balls_bowled > 0 || entry.wickets_taken > 0 || entry.runs_conceded > 0 || entry.wides > 0 || entry.no_balls > 0);
   const knownBatRuns = batters.every((entry) => typeof entry.runs_scored === "number");
   const batRuns = batters.reduce((sum, entry) => sum + entry.runs_scored, 0);
@@ -87,10 +87,12 @@ export default function MatchDetailsPage() {
   const battingTeam = teams.find((t) => t.id === board?.batting_team_id);
   const picked = teams.find((t) => t.id === innings) ?? battingTeam ?? teams[0];
   const figures = scorecard.data ?? [];
-  const state = match.status === "completed" ? matchResult(match) : statusLabel(match);
+  const state = match.status === "completed" || match.result_type === "no_result" ? matchResult(match) : statusLabel(match);
+  const final = match.status === "completed" || match.status === "abandoned";
+  const award = match.man_of_match && [...(match.team_a_players ?? []), ...(match.team_b_players ?? [])].find(player => player.id === match.man_of_match);
   return <main className="product-page broadcast-page">
     <FullScreenEvent event={event} onComplete={advance}/>
-    <ProductHeading section="Watching" title="Match centre" action={<button className="product-button" onClick={() => void shareSportsPage(match.team_a_name + " vs " + match.team_b_name, "/match/" + id)}><Share2 size={16}/> Share</button>}/>
+    <ProductHeading section="Watching" title="Match centre" action={<button className="product-button" onClick={() => void shareSportsPage(final ? state : match.team_a_name + " vs " + match.team_b_name, "/match/" + id)}><Share2 size={16}/> Share</button>}/>
     <header className={view === "Analytics" ? "product-board broadcast-board analytics-hero" : "product-board broadcast-board"}>
       <div className="broadcast-board-head"><span className="product-kicker">{state}</span><span>{match.overs_limit}-over match</span></div>
       <div className="broadcast-teams">{teams.map((team) => <div key={team.id} className="broadcast-team"><span className="broadcast-mark" aria-hidden="true">{getInitials(team.name)}</span><strong>{team.name}</strong><strong key={team.runs} className="broadcast-total">{team.hasInnings && team.runs !== null ? recorded(team.runs) + (team.wickets !== null ? "/" + team.wickets : "") : "—"}</strong><small>{team.hasInnings && team.balls !== null ? getOvers(team.balls) + " ov" : "Yet to bat"}</small></div>)}</div>
@@ -98,7 +100,18 @@ export default function MatchDetailsPage() {
       {canScore(match, user?.id) && <Link className="product-button product-button--primary" to={"/matches/" + id + "/score"}>Resume scoring <ArrowUpRight size={16}/></Link>}
     </header>
     <nav aria-label="Match centre sections" className="product-segments">{tabs.map((tab) => <button key={tab} type="button" aria-pressed={view === tab} onClick={() => setView(tab)}>{tab}</button>)}</nav>
-    {view === "Overview" && <div className="broadcast-overview">
+    {view === "Overview" && final && <div className="broadcast-overview">
+      <section className="product-section fixture-final">
+        <div className="product-section-head"><h2>Innings summary</h2><button type="button" className="product-link" onClick={() => setView("Scorecard")}>Scorecard <ArrowUpRight size={14}/></button></div>
+        <dl>{teams.map(team => <div key={team.id}><dt>{team.name}</dt><dd>{team.hasInnings && team.runs !== null ? team.runs + "/" + (team.wickets ?? "—") : "No innings recorded"}<small>{team.hasInnings && team.balls !== null ? getOvers(team.balls) + " overs" : ""}</small></dd></div>)}</dl>
+      </section>
+      <section className="product-section fixture-final">
+        <div className="product-section-head"><h2>{award ? "Player of the match" : "Result"}</h2>{award && <Trophy size={20} aria-hidden="true"/>}</div>
+        {award ? <ProductLink to={"/player_stats/" + award.id}>{award.name}</ProductLink> : <p>{state}</p>}
+        <button type="button" className="product-link" onClick={() => setView("Analytics")}>Match analytics <ArrowUpRight size={14}/></button>
+      </section>
+    </div>}
+    {view === "Overview" && !final && <div className="broadcast-overview">
       <section className="product-section"><h2>On the field</h2>
         {boardQuery.isError ? <ProductState title="Live score unavailable" retry={() => void boardQuery.refetch()}/> : boardQuery.isPending ? <ProductState title="Checking live score" busy/> : board && match.status === "ongoing" ?
           <div className="broadcast-crease"><div><small>Striker</small><strong>{board.striker_name || "Unassigned"}</strong><span>{board.striker_id ? board.striker_runs + " (" + board.striker_balls + ")" : "—"}</span></div>

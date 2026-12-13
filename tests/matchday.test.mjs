@@ -49,3 +49,10 @@ test("results follow the recorded winner or two scored innings", () => {
   assert.equal(matchResult({ ...match, status: "completed", target: 1 }), "Match tied");
   assert.equal(matchResult({ ...match, status: "completed", score: null }), "Match complete");
 });
+
+test("final result distinguishes margins, ties and abandoned matches", () => {
+  assert.equal(matchResult({...match, winner_team_id: match.team_a_id, result_type: "runs", result_margin: 3}), match.team_a_name + " won by 3 runs");
+  assert.equal(matchResult({...match, winner_team_id: match.team_b_id, result_type: "wickets", result_margin: 1}), match.team_b_name + " won by 1 wicket");
+  assert.equal(matchResult({...match, result_type: "tie"}), "Match tied");
+  assert.equal(matchResult({...match, result_type: "no_result"}), "No result");
+});
