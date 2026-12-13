@@ -1,4 +1,4 @@
-import { MatchAnalyticsSummary, MatchGraphs, ScorecardComparisons } from "./MatchAnalyticsPanel";
+import { MatchGraphs, ScorecardComparisons } from "./MatchAnalyticsPanel";
 import type { TeamSummary } from "./MatchAnalyticsPanel";
 import type { ScorecardEntry } from "@/types/api";
 import { useEffect, useState } from "react";
@@ -112,7 +112,7 @@ export default function MatchPerformance({ matchId, mode, revision, teams, figur
   const innings = historic.data?.rows ?? [];
   const picked = innings.find((entry) => entry.id === inning) ?? innings.at(-1);
   return <div className="cricket-analytics">
-    {mode === "Analytics" && <MatchAnalyticsSummary teams={teams} innings={innings}/>}
+    {mode === "Analytics" && <h2 className="analytics-intro">Match analytics</h2>}
     {historic.isPending ? <div className="analytics-card analytics-busy" role="status" aria-busy="true">Loading recorded figures<span/><span/><span/></div> : <>
       {!picked ? <div className="analytics-card"><ProductState title={historic.isError ? "Delivery archive unavailable" : "No innings recorded"} detail={historic.isError ? "Delivery charts need a recorded archive. Available scorecard figures appear below." : "Charts appear once play has been recorded."} retry={historic.isError ? () => void historic.refetch() : undefined}/></div> : <>
       <div className="analytics-filter" role="group" aria-label="Select recorded innings">

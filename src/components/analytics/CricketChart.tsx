@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PointerEvent, KeyboardEvent } from "react";
 import "../../styles/analytics.css";
 
@@ -49,9 +49,9 @@ export function CricketChart({ title, yLabel, xLabel, series, kind = "line", for
     observer.observe(box.current);
     return () => observer.disconnect();
   }, [hasPoints]);
-  const values = series.flatMap((group, index) => group.points.map((point) => ({ point, group, index })))
+  const values = useMemo(() => series.flatMap((group, index) => group.points.map((point) => ({ point, group, index })))
     .filter(({point}) => Number.isFinite(point.x) && Number.isFinite(point.y))
-    .sort((a, b) => a.point.x - b.point.x || a.index - b.index);
+    .sort((a, b) => a.point.x - b.point.x || a.index - b.index), [series]);
   if (!values.length) return <div className="cricket-chart-empty"><strong>No recorded data for this chart</strong><span>{title} will appear when figures are available.</span></div>;
   const left = 40, top = 24, bottom = width > 620 ? 226 : 196, right = width - 22;
   const xEnd = Math.max(xMax ?? 0, 1, ...values.map(({point}) => point.x));

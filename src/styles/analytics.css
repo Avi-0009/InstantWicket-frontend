@@ -185,3 +185,7 @@
 
 .premium-career .analytics-scoreline {grid-template-columns:repeat(3,minmax(0,1fr));}
 .premium-career .analytics-scoreline > div {padding-inline:clamp(.36rem,1.9vw,.85rem);}
+
+.analytics-intro{margin:.2rem 0 -.35rem;letter-spacing:-.045em;line-height:1.1;font-size:clamp(1.5rem,3vw,2.2rem)}
+.analytics-hero.broadcast-board .broadcast-total{animation:analytics-arrive .24s ease-out both;}
+@media(prefers-reduced-motion:reduce){.analytics-hero.broadcast-board .broadcast-total{animation:none}}

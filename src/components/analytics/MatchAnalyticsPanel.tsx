@@ -10,22 +10,8 @@ import type { ChartSeries } from "./CricketChart";
 export interface TeamSummary { id: string; name: string; runs: number|null; wickets: number|null; balls: number|null }
 const endLabels: Record<string,string> = { wicket:"Wicket", batters_changed:"Batters changed", innings_ended:"Innings ended", record_gap:"Archive gap", last_recorded_delivery:"Last recorded delivery" };
 const ball = (p:number) => Math.floor((p-1)/6) + "." + ((p-1)%6+1);
-const whole = new Intl.NumberFormat();
 const decimal = new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
-const display = (n:number|null|undefined) => n == null ? "—" : whole.format(n);
 const teamsTone = ["yellow","ink","grey"] as const;
-
-export function MatchAnalyticsSummary({ teams, innings }: {teams:TeamSummary[]; innings:InningsAnalytics[]}) {
-  return <header className="analytics-hero">
-    <div className="analytics-hero-label"><i aria-hidden="true"/> MATCH INTELLIGENCE</div>
-    <h2>Match analytics</h2>
-    <div className="analytics-scoreline">{teams.map((team) => {
-      const entry=innings.find((i)=>i.team_id===team.id);
-      const runs=entry?.score ?? team.runs, wickets=entry?.wickets ?? team.wickets, balls=entry?.legal_balls ?? team.balls;
-      return <div key={team.id}><span>{team.name}</span><strong key={runs}>{display(runs)}{wickets == null ? "" : "/"+wickets}</strong><small>{balls == null ? "Overs unavailable" : getOvers(balls)+" overs"}</small></div>;
-    })}</div>
-  </header>;
-}
 
 function Heatmap({ overs }: {overs:RecordedOver[]}) {
   const [picked, setPicked] = useState(0);

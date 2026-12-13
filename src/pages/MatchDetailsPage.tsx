@@ -91,9 +91,9 @@ export default function MatchDetailsPage() {
   return <main className="product-page broadcast-page">
     <FullScreenEvent event={event} onComplete={advance}/>
     <ProductHeading section="Watching" title="Match centre" action={<button className="product-button" onClick={() => void shareSportsPage(match.team_a_name + " vs " + match.team_b_name, "/match/" + id)}><Share2 size={16}/> Share</button>}/>
-    <header className="product-board broadcast-board">
+    <header className={view === "Analytics" ? "product-board broadcast-board analytics-hero" : "product-board broadcast-board"}>
       <div className="broadcast-board-head"><span className="product-kicker">{state}</span><span>{match.overs_limit}-over match</span></div>
-      <div className="broadcast-teams">{teams.map((team) => <div key={team.id} className="broadcast-team"><span className="broadcast-mark" aria-hidden="true">{getInitials(team.name)}</span><strong>{team.name}</strong><strong className="broadcast-total">{team.hasInnings && team.runs !== null ? recorded(team.runs) + (team.wickets !== null ? "/" + team.wickets : "") : "—"}</strong><small>{team.hasInnings && team.balls !== null ? getOvers(team.balls) + " ov" : "Yet to bat"}</small></div>)}</div>
+      <div className="broadcast-teams">{teams.map((team) => <div key={team.id} className="broadcast-team"><span className="broadcast-mark" aria-hidden="true">{getInitials(team.name)}</span><strong>{team.name}</strong><strong key={team.runs} className="broadcast-total">{team.hasInnings && team.runs !== null ? recorded(team.runs) + (team.wickets !== null ? "/" + team.wickets : "") : "—"}</strong><small>{team.hasInnings && team.balls !== null ? getOvers(team.balls) + " ov" : "Yet to bat"}</small></div>)}</div>
       {chase && <div className="broadcast-chase"><strong>{chase.needed} needed from {chase.remaining} balls</strong><span>Target {chase.target}</span><progress value={chase.progress} aria-label="Chase progress"/></div>}
       {canScore(match, user?.id) && <Link className="product-button product-button--primary" to={"/matches/" + id + "/score"}>Resume scoring <ArrowUpRight size={16}/></Link>}
     </header>
