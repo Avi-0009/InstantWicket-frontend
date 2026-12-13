@@ -2,6 +2,8 @@ import { isAxiosError } from "axios";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./Auth";
 
+export { passwordGuidance, validateNewPassword } from "@/lib/password";
+
 export type Purpose = "registration" | "recovery";
 
 export interface Challenge {
@@ -59,12 +61,4 @@ export async function resendCode(challenge: Challenge) {
 
 export async function resetPassword(reset_grant: string, password: string) {
   await api.post("/auth/recovery/complete", { reset_grant, password }, publicRequest);
-}
-
-export function validateNewPassword(password: string, confirm: string) {
-  if ([...password].length < 12 || new TextEncoder().encode(password).length > 72) {
-    return "Use at least 12 characters and no more than 72 UTF-8 bytes.";
-  }
-  if (password !== confirm) return "The passwords do not match.";
-  return "";
 }

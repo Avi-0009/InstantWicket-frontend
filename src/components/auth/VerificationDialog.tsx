@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { isAxiosError } from "axios";
 import { getApiError } from "@/utils/apiError";
 import {
-  resendCode, resetPassword, startRecovery, validateNewPassword, verifyCode,
+  passwordGuidance, resendCode, resetPassword, startRecovery, validateNewPassword, verifyCode,
 } from "@/Api/EmailAuth";
 import type { AuthSession } from "@/Api/EmailAuth";
 import { issuedCode } from "@/lib/emailVerification";
@@ -75,7 +75,7 @@ export default function VerificationDialog({ flow, onChange, onSession }: {
       <Dialog.Title>{heading}</Dialog.Title>
       <Dialog.Description>{flow.step === "request" ? "Enter your verified email. If it is eligible, we will send a recovery code."
         : flow.step === "code" ? "If eligible, you will receive a six-digit code. Keep the code private."
-        : flow.step === "password" ? "Use at least 12 characters. Your existing sessions will end." : "Sign in again with your new password."}</Dialog.Description>
+        : flow.step === "password" ? `${passwordGuidance} Your existing sessions will end.` : "Sign in again with your new password."}</Dialog.Description>
       <Dialog.Close className="product-dialog-close" disabled={busy} aria-label="Close verification"><X size={20}/></Dialog.Close>
       {flow.step === "done" ? <button className="product-button product-button--primary" onClick={() => onChange(null)}>Back to sign in</button> :
         <form key={flow.step} className="product-form" onSubmit={submit} aria-busy={busy}>
