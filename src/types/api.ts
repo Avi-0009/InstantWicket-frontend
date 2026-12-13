@@ -89,6 +89,7 @@ export interface ScorecardEntry {
 
 /** One row of a player's match history, from /player_stats/:id/matches. */
 export interface PlayerMatchSummary {
+  recorded_bowling_dismissals?: Record<string, number>;
   dismissals?: number;
   fours?: number | null;
   sixes?: number | null;

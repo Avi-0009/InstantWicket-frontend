@@ -58,9 +58,18 @@ export default function MatchDetailsPage() {
   const scorecard = useQuery({
     queryKey: ["scorecard", id],
     queryFn: async ({ signal }) => (await api.get<{ scorecard: ScorecardEntry[] | null }>("/scoring/scorecard/" + id, { signal })).data.scorecard ?? [],
-    enabled: view === "Scorecard" && !!match,
-    refetchInterval: live ? 8000 : false,
+    enabled: (view === "Scorecard" || view === "Analytics") && !!match,
+    refetchInterval: live && view === "Scorecard" ? 8000 : false,
+    staleTime:8000,
   });
+  const refreshScorecard = scorecard.refetch;
+  const lastBall = board?.latest_delivery_id;
+  const scorecardRevision = useRef(lastBall);
+  useEffect(() => {
+    if (scorecardRevision.current === lastBall) return;
+    scorecardRevision.current = lastBall;
+    if (view === "Analytics") void refreshScorecard();
+  }, [lastBall, view, refreshScorecard]);
   const { event, enqueue, advance } = useSportQueue();
   const previous = useRef<LiveScoreboard | null>(null);
   useEffect(() => {
@@ -104,7 +113,7 @@ export default function MatchDetailsPage() {
         <Scorecard entries={figures.filter((r) => r.team_id === picked.id)} opponents={figures.filter((r) => r.team_id === teams.find((t) => t.id !== picked.id)?.id)} total={picked.runs} wickets={picked.wickets} balls={picked.balls}/>}
     </>}
     {(view === "Analytics" || view === "Commentary") && <Suspense fallback={<ProductState title="Loading match analysis" busy/>}>
-      <MatchPerformance key={id} matchId={id} mode={view} revision={board ? [board.innings_id, board.innings_status, board.latest_delivery_seq, match.status].join(":") : null}/>
+      <MatchPerformance key={id} matchId={id} mode={view} teams={teams} figures={figures} revision={board ? [board.innings_id, board.innings_status, board.latest_delivery_seq, match.status].join(":") : null}/>
     </Suspense>}
     {view === "Squads" && <div className="broadcast-overview">{[[match.team_a_name, match.team_a_players], [match.team_b_name, match.team_b_players]].map(([name, players], index) => <section className="product-section" key={index}><h2>{String(name)}</h2>{Array.isArray(players) && players.length ? <ul className="broadcast-squad">{players.map((p) => <li key={p.id}><Link to={"/player_stats/" + p.id}>{p.name}</Link>{p.is_captain && <small>Captain</small>}</li>)}</ul> : <ProductState title="No squad recorded"/>}</section>)}</div>}
   </main>;

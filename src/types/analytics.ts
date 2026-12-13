@@ -17,6 +17,7 @@ export interface CricketPoint {
 }
 
 export interface RecordedOver {
+  outcomes?: { dot:number; wicket:number; boundary:number; in_play:number; illegal:number; unclassified:number; legal_dots:number; bat_boundaries:number };
   number: number;
   runs: number;
   wickets: number;

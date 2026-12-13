@@ -9,12 +9,13 @@ export interface ChartPoint {
   detail?: string;
   wicket?: boolean;
   highlight?: boolean;
+  incomplete?: boolean;
 }
 
 export interface ChartSeries {
   name: string;
   points: ChartPoint[];
-  tone?: "yellow" | "ink" | "grey";
+  tone?: "yellow" | "ink" | "grey" | "red";
   dashed?: boolean;
 }
 
@@ -30,7 +31,7 @@ export function CricketChart({ title, yLabel, xLabel, series, kind = "line", for
   yLabel: string;
   xLabel: string;
   series: ChartSeries[];
-  kind?: "line" | "bar";
+  kind?: "line" | "bar" | "area" | "scatter";
   formatX?: (value: number) => string;
   xMax?: number;
   integerY?: boolean;
@@ -41,24 +42,26 @@ export function CricketChart({ title, yLabel, xLabel, series, kind = "line", for
   const [expanded, setExpanded] = useState(false);
   const [tableLimit, setTableLimit] = useState(36);
   const id = useId();
+  const hasPoints = series.some((group) => group.points.length > 0);
   useEffect(() => {
     if (!box.current) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(230, Math.floor(entry.contentRect.width))));
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(200, Math.floor(entry.contentRect.width))));
     observer.observe(box.current);
     return () => observer.disconnect();
-  }, []);
+  }, [hasPoints]);
   const values = series.flatMap((group, index) => group.points.map((point) => ({ point, group, index })))
     .filter(({point}) => Number.isFinite(point.x) && Number.isFinite(point.y))
     .sort((a, b) => a.point.x - b.point.x || a.index - b.index);
   if (!values.length) return <div className="cricket-chart-empty"><strong>No recorded data for this chart</strong><span>{title} will appear when figures are available.</span></div>;
-  const left = 40, top = 24, bottom = 181, right = width - 16;
+  const left = 40, top = 24, bottom = width > 620 ? 226 : 196, right = width - 22;
   const xEnd = Math.max(xMax ?? 0, 1, ...values.map(({point}) => point.x));
   const step = Math.max(integerY ? 1 : .25, tickStep(Math.max(...values.map(({point}) => point.y))));
   const yEnd = Math.max(step, Math.ceil(Math.max(...values.map(({point}) => point.y)) / step) * step);
-  const x = (value: number) => left + value / (xEnd + (kind === "bar" ? 0.55 : 0)) * (right - left);
+  const x = (value: number) => left + value / (xEnd + (kind === "bar" ? 0.8 : 0)) * (right - left);
   const y = (value: number) => bottom - (value / yEnd) * (bottom - top);
   const active = selected === null ? undefined : values[Math.min(selected, values.length - 1)];
-  const bars = Math.max(3, Math.min(36, (right - left) * .68 / Math.max(xEnd, 1)));
+  const bars = Math.max(2, Math.min(32, (right - left) * .66 / Math.max(xEnd, 1) / series.length));
+  const pointX = (value: number, group: number) => x(value) + (kind === "bar" ? (group - (series.length - 1) / 2) * (bars + 1) : 0);
   const horizontal = Math.max(1, Math.ceil(xEnd / (width < 430 ? 4 : 7)));
   const xTicks = Array.from({ length: Math.floor(xEnd / horizontal) + 1 }, (_, i) => i * horizontal);
   const yTicks = Array.from({ length: Math.round(yEnd / step) + 1 }, (_, i) => i * step);
@@ -66,8 +69,8 @@ export function CricketChart({ title, yLabel, xLabel, series, kind = "line", for
     const rect = event.currentTarget.getBoundingClientRect();
     const px = event.clientX - rect.left, py = event.clientY - rect.top;
     let closest = 0, best = Infinity;
-    values.forEach(({point}, index) => {
-      const distance = Math.abs(px - x(point.x)) * 3 + Math.abs(py - y(point.y));
+    values.forEach(({point, index: group}, index) => {
+      const distance = Math.abs(px - pointX(point.x, group)) * 3 + Math.abs(py - y(point.y));
       if (distance <= best) { closest = index; best = distance; }
     });
     setSelected(closest);
@@ -86,21 +89,22 @@ export function CricketChart({ title, yLabel, xLabel, series, kind = "line", for
       {values.some(({point}) => point.wicket) && <span><i data-tone="wicket"/>Wicket</span>}
     </div>
     <div className="cricket-chart-focus" ref={box} tabIndex={0} role="group" aria-label={title + " plot"} aria-describedby={id} onKeyDown={handleKeys}>
-      <svg aria-hidden="true" className="cricket-chart-svg" viewBox={"0 0 " + width + " 222"}
+      <svg aria-hidden="true" className="cricket-chart-svg" viewBox={"0 0 " + width + " " + (bottom + 41)}
         onPointerMove={(event) => { if (event.pointerType === "mouse") choose(event); }}
         onPointerDown={choose}>
         <text x={left} y={12} className="cricket-chart-unit">{yLabel}</text>
         {yTicks.map((tick) => <g key={tick}><line x1={left} x2={right} y1={y(tick)} y2={y(tick)} className="cricket-chart-grid"/><text x={left - 6} y={y(tick) + 4} textAnchor="end">{number.format(tick)}</text></g>)}
         {xTicks.map((tick) => <text key={tick} x={x(tick)} y={bottom + 18} textAnchor="middle">{formatX(tick)}</text>)}
-        <text x={right} y={219} textAnchor="end" className="cricket-chart-unit">{xLabel}</text>
+        <text x={right} y={bottom + 38} textAnchor="end" className="cricket-chart-unit">{xLabel}</text>
         {series.map((group, index) => <g key={group.name} data-tone={group.tone ?? (index ? "grey" : "ink")}>
-          {kind === "line" && <polyline className="cricket-chart-line" data-dashed={group.dashed}
+          {kind === "area" && group.points.length > 0 && <polygon className="cricket-chart-area" points={x(group.points[0].x) + "," + bottom + " " + group.points.map((p) => x(p.x) + "," + y(p.y)).join(" ") + " " + x(group.points.at(-1)!.x) + "," + bottom}/>}
+          {(kind === "line" || kind === "area") && <polyline className="cricket-chart-line" data-dashed={group.dashed}
             points={group.points.map((p) => x(p.x) + "," + y(p.y)).join(" ")}/>}
           {group.points.map((p, idx) => kind === "bar" ?
-            <g key={idx} data-highlight={p.highlight}><rect className="cricket-chart-bar" x={x(p.x) - bars / 2} y={p.y ? y(p.y) : bottom - 2} width={bars} height={Math.max(2, bottom - y(p.y))} rx={2}/>{p.wicket && <circle className="cricket-chart-wicket" cx={x(p.x)} cy={Math.max(4, y(p.y) - 7)} r={3.5}/>}</g> :
-            (p.wicket || group.points.length <= 18) && <circle key={idx} className={p.wicket ? "cricket-chart-wicket" : "cricket-chart-dot"} cx={x(p.x)} cy={y(p.y)} r={p.wicket ? 4.3 : 2.7}/>)}
+            <g key={idx} data-highlight={p.highlight}><rect data-incomplete={p.incomplete} className="cricket-chart-bar" x={pointX(p.x, index) - bars / 2} y={p.y ? y(p.y) : bottom - 2} width={bars} height={Math.max(2, bottom - y(p.y))} rx={2}/>{p.wicket && <circle className="cricket-chart-wicket" cx={pointX(p.x, index)} cy={Math.max(4, y(p.y) - 7)} r={3.5}/>}</g> :
+            (kind === "scatter" || p.wicket || group.points.length <= 18) && <circle key={idx} className={p.wicket ? "cricket-chart-wicket" : "cricket-chart-dot"} cx={x(p.x)} cy={y(p.y)} r={p.wicket || kind === "scatter" ? 4.5 : 2.7}/>)}
         </g>)}
-        {active && <g><line className="cricket-chart-crosshair" x1={x(active.point.x)} x2={x(active.point.x)} y1={top} y2={bottom}/><circle className="cricket-chart-active" cx={x(active.point.x)} cy={y(active.point.y)} r={5}/></g>}
+        {active && <g><line className="cricket-chart-crosshair" x1={pointX(active.point.x, active.index)} x2={pointX(active.point.x, active.index)} y1={top} y2={bottom}/><circle className="cricket-chart-active" cx={pointX(active.point.x, active.index)} cy={y(active.point.y)} r={5}/></g>}
       </svg>
       <div className="cricket-chart-readout" id={id} aria-live="polite">
         {active ? <><strong>{active.point.label}</strong><span>{active.group.name} · {number.format(active.point.y)}{active.point.detail ? " · " + active.point.detail : ""}</span></> :

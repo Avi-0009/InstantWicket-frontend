@@ -1,3 +1,4 @@
+import "@/styles/analytics.css";
 import { lazy, Suspense, useState } from "react";
 import { hasBowled } from "@/lib/cricketFigures";
 import { ArrowUpRight, Share2 } from "lucide-react";
@@ -62,10 +63,15 @@ export default function PlayerStatsPage({ personal = false }: { personal?: boole
   const stats = player.data;
   const tab = selection.id === stats?.id ? selection.tab : "Overview";
   const owner = !!stats && stats.id === ownPlayer.data?.id;
-  const history = usePlayerHistory(stats?.id);
+  const history = usePlayerHistory(stats?.id, 24);
   const [historyFilter, setHistoryFilter] = useState("All");
+  const [range, setRange] = useState<number|"all">(10);
+  const [completedOnly, setCompletedOnly] = useState(true);
   const rows = uniqueMatchHistory(history.data?.pages ?? []);
-  const displayed = historyFilter === "Batting" ? rows.filter((row) => row.has_batted) : historyFilter === "Bowling" ? rows.filter(hasBowled) : rows;
+  const available = completedOnly ? rows.filter(row=>row.status==="completed") : rows;
+  const sample = range === "all" ? available : available.slice(0,range);
+  const moreForSample = history.hasNextPage && (range === "all" || available.length < range);
+  const displayed = historyFilter === "Batting" ? sample.filter((row) => row.has_batted) : historyFilter === "Bowling" ? sample.filter(hasBowled) : sample;
 
   if (!stats) return <main className="product-page">
     <ProductState title={player.isPending ? "Loading cricket profile" : "Cricket profile unavailable"}
@@ -75,31 +81,39 @@ export default function PlayerStatsPage({ personal = false }: { personal?: boole
   </main>;
 
   const figures = careerFigures(stats);
-  return <main className="product-page career-page">
+  return <main className="product-page career-page premium-career">
     <div className="product-breadcrumb"><span>{owner ? "My cricket profile" : "Player profile"}</span>{!owner && <ProductLink to="/players">Players</ProductLink>}</div>
-    <header className="career-hero product-board">
+    <header className="career-hero analytics-hero">
+      <div className="analytics-hero-label"><i aria-hidden="true"/> {owner ? "MY CRICKET PROFILE" : "PLAYER INTELLIGENCE"}</div>
       <div className="career-identity"><span className="career-avatar" aria-hidden="true">{getInitials(stats.name)}</span><div><h1>{stats.name}</h1>
         <p>{[stats.batting_style, stats.bowling_style].filter(Boolean).join(" · ") || "Playing styles unavailable"}</p></div></div>
       <div className="career-hero-footer">
         <dl><div><dt>Career points</dt><dd>{recorded(stats.career_total_points)}</dd></div><div><dt>Match MVPs</dt><dd>{recorded(stats.career_mvps)}</dd></div></dl>
         <div className="product-actions">{owner && <Link className="product-button product-button--primary" to="/settings?edit=1">Edit profile</Link>}<button type="button" className="product-button product-button--inverse" onClick={() => void shareSportsPage(stats.name, "/player_stats/" + stats.id)}><Share2 size={16}/> Share</button></div>
       </div>
+      <div className="analytics-scoreline">{[["Matches", stats.career_matches], ["Runs", stats.career_runs], ["Wickets", stats.career_wickets]].map(([label,value])=><div key={label}><span>{label}</span><strong>{recorded(typeof value==="number"?value:undefined)}</strong></div>)}</div>
     </header>
-    <Figures values={[["Matches", recorded(stats.career_matches)], ["Runs", recorded(stats.career_runs)], ["Wickets", recorded(stats.career_wickets)]]} />
     <nav className="product-segments" aria-label="Career sections">{sections.map((section) => <button key={section} type="button" aria-pressed={tab === section} onClick={() => setSelection({ id: stats.id, tab: section })}>{section}</button>)}</nav>
-    {tab === "Overview" && <section className="product-section"><h2>Career marks</h2><Figures values={figures.Overview}/></section>}
+    <div className="analytics-filter" role="group" aria-label="Match performance range">
+      {([5,10,20,"all"] as const).map(value=><button type="button" key={value} aria-pressed={range===value} onClick={()=>setRange(value)}>{value==="all"?"All career":"Last "+value}</button>)}
+      <button type="button" aria-pressed={completedOnly} onClick={()=>setCompletedOnly(!completedOnly)}>Completed only</button>
+    </div>
+    <div className="cricket-coverage" role="status">{history.isPending?"Loading appearance records":sample.length+(sample.length===1?" appearance":" appearances")+" in view"}{moreForSample && " · Earlier records available"}
+      {moreForSample&&tab!=="History"&&<button type="button" className="product-button" disabled={history.isFetchingNextPage} onClick={()=>void history.fetchNextPage()}>{history.isFetchingNextPage?"Loading…":"Load earlier matches"}</button>}
+    </div>
     {tab !== "History" && tab !== "Overview" && <section className="product-section"><h2>{tab} record</h2><Figures values={figures[tab]}/>{tab === "Batting" && <p>Batting average is runs per dismissal. Strike rate is runs per 100 balls faced.</p>}{tab === "Bowling" && <p>Economy is runs conceded per six legal balls. Average is runs per wicket and strike rate is balls per wicket.</p>}</section>}
     {tab !== "History" && <Suspense fallback={<ProductState title="Loading cricket graphs" busy/>}>
       {history.isPending ? <ProductState title="Loading performance records" busy/> : history.isError && !rows.length ?
         <ProductState title="Performance records unavailable" retry={() => void history.refetch()}/> :
-        <PlayerPerformance key={stats.id} stats={stats} tab={tab} rows={rows} hasMore={!!history.hasNextPage} loadingMore={history.isFetchingNextPage} loadMore={() => void history.fetchNextPage()}/>}
+        <PlayerPerformance key={stats.id} stats={stats} tab={tab} rows={sample} hasMore={!!moreForSample} loadingMore={history.isFetchingNextPage} loadMore={() => void history.fetchNextPage()}/>}
     </Suspense>}
+    {tab === "Overview" && <section className="product-section"><h2>Career marks</h2><Figures values={figures.Overview}/></section>}
     {(tab === "Overview" || tab === "History") && <section className="product-section">
       <div className="product-section-head"><h2>{tab === "Overview" ? "Recent matches" : "Match history"}</h2>{tab === "Overview" && rows.length > 0 && <button className="product-link" onClick={() => setSelection({ id: stats.id, tab: "History" })}>All history <ArrowUpRight size={15}/></button>}</div>
       {tab === "History" && rows.length > 0 && <div className="product-segments cricket-history-filter" role="group" aria-label="Filter loaded match history">{["All", "Batting", "Bowling"].map((filter) => <button key={filter} type="button" aria-pressed={historyFilter === filter} onClick={() => setHistoryFilter(filter)}>{filter}</button>)}</div>}
-      {tab === "History" && historyFilter !== "All" && <p>Filtering the loaded match history.</p>}
-      {history.isPending ? <ProductState title="Loading match history" busy/> : history.isError && !rows.length ? <ProductState title="History unavailable" retry={() => void history.refetch()}/> : <HistoryRows rows={tab === "Overview" ? rows.slice(0, 4) : displayed}/>}
-      {tab === "History" && history.hasNextPage && <button className="product-button product-more" onClick={() => void history.fetchNextPage()} disabled={history.isFetchingNextPage}>{history.isFetchingNextPage ? "Loading matches…" : history.isFetchNextPageError ? "Retry loading matches" : "Load more matches"}</button>}
+      {tab === "History" && historyFilter !== "All" && <p>Filtered within the selected sample.</p>}
+      {history.isPending ? <ProductState title="Loading match history" busy/> : history.isError && !rows.length ? <ProductState title="History unavailable" retry={() => void history.refetch()}/> : <HistoryRows rows={tab === "Overview" ? sample.slice(0, 4) : displayed}/>}
+      {tab === "History" && moreForSample && <button className="product-button product-more" onClick={() => void history.fetchNextPage()} disabled={history.isFetchingNextPage}>{history.isFetchingNextPage ? "Loading matches…" : history.isFetchNextPageError ? "Retry loading matches" : "Load more matches"}</button>}
     </section>}
   </main>;
 }

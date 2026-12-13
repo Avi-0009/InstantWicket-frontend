@@ -73,3 +73,115 @@
   .cricket-analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cricket-analytics-wide { grid-column: 1 / -1; }
 }
+
+/* Analytics surfaces are route-scoped so navigation and scoring retain their existing styling. */
+.analytics-hero,.premium-career,.cricket-analytics{
+  --analytics-muted: var(--muted-foreground);
+  --analytics-panel: color-mix(in srgb,var(--surface) 88%,transparent);
+  --analytics-border: color-mix(in srgb,var(--foreground) 13%,transparent);
+  --analytics-shadow: 0 10px 32px -25px #0005;
+}
+.cricket-analytics,.premium-career { min-width:0; }
+.analytics-hero {
+  position:relative; isolation:isolate; overflow:hidden;
+  padding:clamp(1rem,3vw,2rem); min-width:0;
+  border-radius:1.15rem; border:1px solid #555;
+  background:linear-gradient(140deg,#30302e,#191919 54%,#121212); color:#f5f5f4;
+  box-shadow:0 14px 24px -20px #000b;
+}
+.analytics-hero::before {
+  content:""; position:absolute; pointer-events:none; z-index:-1;
+  width:18rem;height:18rem;right:-4rem;top:-7rem;
+  border:1px solid #ffffff28; border-radius:42%;
+  box-shadow:0 0 0 18px #ffffff0a,0 0 0 39px #ffffff08,0 0 0 62px #ffffff06;
+}
+.analytics-hero-label {color:#ffff00;letter-spacing:.14em;font-weight:700;font-size:.65rem;display:flex;align-items:center;gap:.45rem;}
+.analytics-hero-label i {width:.42rem;height:.42rem;background:#ffff00;border-radius:50%;}
+.analytics-hero h2,.analytics-hero h1 {font-size:clamp(1.7rem,5vw,3rem);letter-spacing:-.055em;margin:.38rem 0 1rem;line-height:1.05;overflow-wrap:anywhere}
+.analytics-scoreline {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr));gap:.55rem;}
+.analytics-scoreline > div { display:grid; gap:.22rem; min-width:0;padding:.65rem .75rem;background:#ffffff0f;border:1px solid #ffffff1c;border-radius:.7rem;}
+.analytics-scoreline span,.analytics-scoreline small {font-size:.76rem;color:#dededb;overflow-wrap:anywhere;}
+.analytics-scoreline strong {font-size:clamp(1.35rem,4vw,2.1rem);line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;animation:analytics-arrive .24s ease-out both;}
+.analytics-card,.premium-career > .product-section {
+  min-width:0; padding:clamp(.85rem,2.5vw,1.45rem);border:1px solid var(--analytics-border);border-radius:1rem;
+  background:var(--surface);background:var(--analytics-panel);box-shadow:var(--analytics-shadow);
+}
+.analytics-card h3 {margin:0;line-height:1.12;letter-spacing:-.035em;font-size:clamp(1.16rem,2vw,1.42rem);font-family:var(--font-display,inherit)}
+.analytics-card p {margin:.33rem 0 .55rem;color:var(--analytics-muted);font-size:.8rem;line-height:1.4;}
+.analytics-card-header {display:flex;align-items:flex-start;justify-content:space-between;gap:.45rem;flex-wrap:wrap;}
+.analytics-fast-figures {display:flex;gap:.45rem;margin:0;}
+.analytics-fast-figures div {background:var(--surface-hover);border-radius:.72rem;padding:.35rem .65rem;}
+.analytics-fast-figures dd {margin:0;font-size:1.16rem;font-weight:700;font-variant-numeric:tabular-nums;}
+.analytics-fast-figures dt {font-size:.7rem;color:var(--muted-foreground);}
+.analytics-filter {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.5rem;border:1px solid var(--border);border-radius:.85rem;background:var(--surface);}
+@supports (backdrop-filter:blur(8px)){.analytics-filter{background:var(--analytics-panel);backdrop-filter:blur(8px)}}
+.analytics-filter button {border:1px solid transparent;border-radius:.55rem;min-height:44px;padding:.35rem .65rem;text-align:left;font-size:.81rem;white-space:normal;max-width:100%;overflow-wrap:anywhere;}
+.analytics-filter button[aria-pressed="true"] {background:#ffff00;color:#111;border-color:#696955;font-weight:700;}
+.analytics-filter button:hover:not([aria-pressed="true"]) {background:var(--surface-hover);}
+.analytics-donut,.analytics-radar {display:grid;grid-template-columns:minmax(92px,1fr) minmax(115px,1.25fr);align-items:center;gap:.42rem .8rem;min-width:0;}
+.analytics-donut ul,.analytics-radar ul {margin:0;padding:0;list-style:none;}
+.analytics-donut button,.analytics-radar button {display:flex;align-items:center;justify-content:space-between;width:100%;gap:.42rem;min-height:44px;padding:.3rem;text-align:left;border-bottom:1px solid var(--border);font-size:.78rem;}
+.analytics-donut button[aria-pressed="true"],.analytics-radar button[aria-pressed="true"] {border-bottom-color:var(--control-border);background:var(--surface-hover);}
+.analytics-donut button i,.analytics-heat-legend i {width:.54rem;height:.54rem;border:1px solid #777;border-radius:.16rem;flex:none;display:inline-block;}
+.analytics-donut button span {flex:1;overflow-wrap:anywhere;}
+.analytics-donut-detail,.analytics-radar > p {grid-column:1 / -1;}
+.analytics-ring {position:relative;max-width:174px;width:100%;margin:auto;}
+.analytics-ring svg,.analytics-radar svg {width:100%;max-width:180px;display:block;margin:auto;}
+.analytics-ring svg circle {transition:opacity .2s,stroke-width .2s;}
+.analytics-ring-track {stroke:var(--border);}
+.analytics-ring-label {position:absolute;inset:20%;display:grid;place-content:center;text-align:center;line-height:.95;}
+.analytics-ring-label strong {font-size:clamp(1rem,5vw,2rem);font-variant-numeric:tabular-nums;letter-spacing:-.05em;}
+.analytics-ring-label span {font-size:.65rem;color:var(--muted-foreground);margin-top:.25rem;}
+.analytics-radar-grid {fill:none;stroke:var(--control-border);stroke-width:.7;}
+.analytics-radar-data {fill:#ffff0055;stroke:var(--graph-yellow-edge);stroke-width:2;}
+.analytics-radar-dot {fill:#ffff00;stroke:var(--graph-yellow-edge);}
+.analytics-wicket-timeline {list-style:none;padding:0;margin:.65rem 0 0;}
+.analytics-wicket-timeline li {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.7rem;border-bottom:1px solid var(--border);padding:.65rem 0;}
+.analytics-wicket-timeline li > span {display:grid;place-items:center;width:2.05rem;height:2.05rem;border-radius:50%;background:var(--surface-hover);color:var(--graph-wicket);font-weight:700;}
+.analytics-wicket-timeline small,.analytics-secondary {display:block;color:var(--muted-foreground);font-size:.74rem;}
+.analytics-heat-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:.34rem;margin:.6rem 0;}
+.analytics-heat-grid button {min-height:44px;text-align:left;border:1px solid var(--border);border-radius:.4rem;padding:.25rem .35rem;font-size:.7rem;}
+.analytics-heat-grid button[aria-pressed=true] {border-color:var(--foreground);background:var(--surface-hover);}
+.analytics-heat-cells {display:grid;grid-template-columns:repeat(6,1fr);min-height:.6rem;gap:1px;}
+.analytics-heat-cells i,.analytics-heat-legend i {background:#777;}
+.analytics-heat-cells [data-outcome="boundary"],.analytics-heat-legend [data-outcome="boundary"] {background:#ffff00;}
+.analytics-heat-cells [data-outcome="wicket"],.analytics-heat-legend [data-outcome="wicket"] {background:#cb435b;}
+.analytics-heat-cells [data-outcome="illegal"],.analytics-heat-legend [data-outcome="illegal"] {background:#6d75bc;}
+.analytics-heat-cells [data-outcome="in_play"],.analytics-heat-legend [data-outcome="in_play"] {background:#91b29f;}
+.analytics-heat-cells [data-outcome="unclassified"],.analytics-heat-legend [data-outcome="unclassified"] {background:#b0a27b;}
+.analytics-heat-legend {display:flex;gap:.6rem;flex-wrap:wrap;margin:0;font-size:.72rem;}
+.analytics-heat-legend dd {margin:0;font-weight:700;}
+.analytics-heat-legend i {margin-right:.28rem;}
+.cricket-chart [data-tone="red"] {--series-stroke:var(--graph-wicket);--series-fill:var(--graph-wicket);}
+.cricket-chart-area {fill:var(--series-fill);opacity:.16;}
+.cricket-chart-bar[data-incomplete="true"] {stroke-dasharray:2 2;fill-opacity:.45;}
+.cricket-chart-svg {overflow:hidden;animation:analytics-arrive .26s ease-out both;}
+.cricket-chart-svg text {font-size:10.5px;}
+.cricket-chart-readout {border:1px solid var(--border);border-left:3px solid var(--graph-yellow-edge);padding:.45rem .65rem;}
+.premium-career .career-hero {margin-bottom:.3rem;}
+.premium-career .career-identity {margin:.55rem 0;align-items:center;}
+.premium-career .career-identity h1 {margin:.13rem 0 .3rem;}
+.premium-career .career-identity p {overflow-wrap:anywhere;}
+.premium-career .career-avatar {box-shadow:0 8px 18px -14px #ffff00;}
+.premium-career .career-hero-footer {margin-top:.7rem;}
+.premium-career > .product-section {margin-top:.75rem;}
+.premium-career .career-figures div {min-width:0;}
+.premium-career nav.product-segments {margin:.6rem 0;min-width:0;max-width:100%;}
+.premium-career .career-history a {gap:.45rem;}
+.premium-career .career-history a > span {min-width:0;overflow-wrap:anywhere;}
+.analytics-busy {min-height:11rem;padding:1rem;}
+.analytics-busy span {display:block;background:var(--surface-hover);border-radius:.5rem;margin:.65rem 0;height:.72rem;}
+.analytics-busy span:nth-child(2) {height:4.5rem;}
+@media (prefers-reduced-motion:reduce) {.cricket-chart-svg,.analytics-scoreline strong{animation:none}.analytics-ring svg circle{transition:none}}
+@keyframes analytics-arrive { from { opacity:.68;transform:translateY(2px) } to { opacity:1;transform:translateY(0) } }
+
+.analytics-counts {list-style:none;margin:.6rem 0;padding:0;}
+.analytics-counts li {display:flex;justify-content:space-between;gap:.4rem;align-items:center;border-bottom:1px solid var(--border);padding:.65rem 0;font-size:.84rem;}
+.analytics-counts small {color:var(--muted-foreground);font-weight:400;}
+.analytics-card h2 {margin:0;line-height:1.12;letter-spacing:-.035em;font-size:clamp(1.16rem,2vw,1.42rem);}
+.premium-career .analytics-hero .career-hero-footer {align-items:center;}
+.premium-career .analytics-scoreline {margin-top:.8rem;}
+.cricket-coverage {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;}
+
+.premium-career .analytics-scoreline {grid-template-columns:repeat(3,minmax(0,1fr));}
+.premium-career .analytics-scoreline > div {padding-inline:clamp(.36rem,1.9vw,.85rem);}
