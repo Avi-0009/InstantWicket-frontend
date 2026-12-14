@@ -69,7 +69,7 @@ func TestLocalBrowser(t *testing.T) {
 	cmd.Dir = os.Getenv("IW_AUDIT")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "Path=" + os.Getenv("Path"), "LOCALAPPDATA=" + os.Getenv("LOCALAPPDATA"), "USERPROFILE=" + os.Getenv("USERPROFILE"), "PW_CORE=" + os.Getenv("PW_CORE"), "PLAYWRIGHT_BROWSERS_PATH=" + os.Getenv("PLAYWRIGHT_BROWSERS_PATH"), "IW_BROWSER=" + os.Getenv("IW_BROWSER"), "CASE=" + os.Getenv("CASE"), "AUDIT_ADDR=" + ln.Addr().String()}
+	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "SystemDrive=" + os.Getenv("SystemDrive"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "Path=" + os.Getenv("Path"), "LOCALAPPDATA=" + os.Getenv("LOCALAPPDATA"), "USERPROFILE=" + os.Getenv("USERPROFILE"), "PW_CORE=" + os.Getenv("PW_CORE"), "PLAYWRIGHT_BROWSERS_PATH=" + os.Getenv("PLAYWRIGHT_BROWSERS_PATH"), "IW_BROWSER=" + os.Getenv("IW_BROWSER"), "CASE=" + os.Getenv("CASE"), "AUDIT_ADDR=" + ln.Addr().String()}
 	pipe, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

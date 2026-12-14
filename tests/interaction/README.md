@@ -1,6 +1,6 @@
 # Local interaction regression suite
 
-This Windows test suite needs a matching clean backend checkout, Go, Node, the existing frontend dependencies, Playwright Core with matching Chromium, and an isolated PostgreSQL test cluster. Never point it at application data. Run the modes sequentially.
+This Windows test suite needs a matching clean backend checkout, Go, Node, the existing frontend dependencies, Playwright Core 1.66.0 with matching Chromium, Firefox, or WebKit, and an isolated PostgreSQL test cluster. Never point it at application data. Run the modes sequentially.
 
 In the first PowerShell window, start the Vite development server with a loopback API address for this process only.
 
@@ -31,5 +31,9 @@ The launcher overlays a Go test file into the server package for one test invoca
 - expiry checks a short-lived JWT against the real clock and ages a distinct PostgreSQL session through a loopback-only fixture. Both paths verify protected-route recovery after sign-in.
 
 Set IW_BROWSER to firefox or webkit to use a matching Playwright browser installation. It defaults to chromium. Windows WebKit results apply to that Playwright build. Native Safari requires a separate run on Apple hardware.
+
+OTP tests dispatch a synthetic paste with explicit clipboard data and assert the normalized field value before sending the real verification request. Share tests check the exact URL and require the native clipboard write to resolve after clicking Share. They do not request clipboard permissions or read from the system clipboard.
+
+The chaos case prints the two scoring abort records, the corresponding Request failures, and full console diagnostics with source locations and available stacks. Run `node --test tests/interaction/chaos-diagnostics.test.cjs` for the fault-correlation classifier checks.
 
 Checks use Playwright's normal actionability and condition waits. Negative cases deliberately cause rejected HTTP requests and browser network errors. Inspect the final diagnostic summary alongside assertions. Tests never force clicks or retry whole cases automatically.

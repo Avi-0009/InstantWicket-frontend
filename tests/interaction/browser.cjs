@@ -4,6 +4,10 @@ assert.match(process.env.AUDIT_ADDR, /^127\.0\.0\.1:\d+$/);
 const inbox = require("node:readline").createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const origin = "http://127.0.0.1:15182", api = "http://127.0.0.1:18082/v1";
 const mode = process.env.CASE, narrow = mode !== 'desktop';
+const engine = process.env.IW_BROWSER || 'chromium';
+const chaos = { faults: [], network: [], consoleMessages: [], responses: [], pageErrors: [] };
+const faultForRequest = new WeakMap();
+const consoleReads = [];
 let registered = 0, browser, step = '', p, ctx, fail = 0, errors = [], net = [], logs = [], track = [];
 const report = (s) => { step = s; console.log('> ' + s); };
 const check = (ok, s) => { console.log((ok ? 'PASS ' : 'FAIL ') + s); if (!ok)
@@ -20,12 +24,34 @@ const label = (s) => p.getByLabel(s, { exact: true });
 const fill = (name, v) => p.locator('input[name="' + name + '"]:visible').last().fill(v);
 function watch(page) {
     page.setDefaultTimeout(5000);
-    page.on('pageerror', e => errors.push(e.name));
-    page.on('console', m => { if (['error', 'warning'].includes(m.type()))
-        logs.push(m.text().match(/Failed to load resource: (?:net::[A-Z_]+|the server responded with a status of [0-9]+)/)?.[0] ?? m.type()); });
-    page.on('requestfailed', r => net.push([new URL(r.url()).pathname.replace(/[a-f0-9-]{30,}/g, ':id'), r.failure().errorText]));
-    page.on('response', r => { if (r.url().includes('/v1/'))
-        track.push([r.request().method(), new URL(r.url()).pathname.replace(/[a-f0-9-]{30,}/g, ':id'), r.status()]); });
+    page.on('pageerror', e => {
+        errors.push(e.name);
+        if (mode === 'chaos') chaos.pageErrors.push({ text: e.message, stack: e.stack });
+    });
+    page.on('console', m => {
+        if (!['error', 'warning'].includes(m.type())) return;
+        logs.push(m.text().match(/Failed to load resource: (?:net::[A-Z_]+|the server responded with a status of [0-9]+)/)?.[0] ?? m.type());
+        if (mode !== 'chaos') return;
+        const entry = { type: m.type(), text: m.text(), location: m.location(), step, stacks: [] };
+        chaos.consoleMessages.push(entry);
+        const reads = m.args().map(arg => arg.evaluate(value =>
+            value instanceof Error ? value.stack : null).catch(() => null));
+        consoleReads.push(Promise.all(reads).then(stacks => { entry.stacks = stacks.filter(Boolean); }));
+    });
+    page.on('requestfailed', r => {
+        const error = r.failure().errorText;
+        net.push([new URL(r.url()).pathname.replace(/[a-f0-9-]{30,}/g, ':id'), error]);
+        if (mode === 'chaos') chaos.network.push({
+            method: r.method(), url: r.url(), error, step, faultId: faultForRequest.get(r),
+        });
+    });
+    page.on('response', r => {
+        if (!r.url().includes('/v1/')) return;
+        const method = r.request().method();
+        const path = new URL(r.url()).pathname;
+        track.push([method, path.replace(/[a-f0-9-]{30,}/g, ':id'), r.status()]);
+        if (mode === 'chaos') chaos.responses.push({ method, path, url: r.url(), status: r.status() });
+    });
 }
 const account = i => ({ name: 'Tester ' + i, phone: '800000000' + i, email: 'tester' + i + '@example.invalid', pwd: crypto.randomBytes(i === 1 ? 11 : 3).toString('hex') });
 const host = account(1), ump = account(2);
@@ -65,11 +91,69 @@ async function register(a) {
         await p.getByText('Code invalid or expired.').waitFor();
         check(await btn(/Resend in/).isDisabled(), 'resend cooldown');
     }
-    await label("Verification code").evaluate((el, code) => { const d = new DataTransfer(); d.setData('text', code); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, code);
+    await pasteVerificationCode(code);
     await click('Verify code');
     await p.waitForURL('**/new-match');
     await p.getByText('Choose a format').waitFor();
 }
+async function pasteVerificationCode(code) {
+    assert(typeof code === 'string' && /^[0-9]{6}$/.test(code), 'mail fixture must deliver a six-digit OTP');
+    const input = label('Verification code');
+    const verify = btn('Verify code');
+    await p.getByRole('dialog').locator('form[aria-busy="false"]').waitFor();
+    assert(await input.isEnabled(), 'code input must be ready for paste');
+    await input.fill(code.slice(0, 5));
+    assert(await verify.isDisabled(), 'incomplete code must be rejected');
+    const handled = await input.evaluate((el, text) => {
+        // Gecko can discard the DataTransfer supplied to the ClipboardEvent constructor.
+        // Give React's paste handler an explicit payload and let it update the input.
+        const paste = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(paste, 'clipboardData', {
+            value: { getData: type => ['text/plain', 'text'].includes(type) ? text : '' },
+        });
+        return !el.dispatchEvent(paste);
+    }, code.slice(0, 3) + '-' + code.slice(3));
+    assert(handled, 'the OTP field must handle the paste event');
+    assert(await input.inputValue() === code, 'the OTP handler must preserve all six pasted digits');
+    assert(await verify.isEnabled(), 'a complete pasted code must enable verification');
+    check(true, 'OTP paste normalizes the code and enables verification');
+}
+
+async function assertCopiedShareURL(pathname, message, section = p) {
+    const expectedURL = new URL(pathname, origin).href;
+    await p.evaluate(() => {
+        // Exercise the clipboard fallback on every browser, independently of Web Share support.
+        Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+        const clipboard = navigator.clipboard;
+        const nativeWrite = clipboard.writeText.bind(clipboard);
+        window.__iwVerifiedWrites = [];
+        Object.defineProperty(clipboard, 'writeText', {
+            configurable: true,
+            async value(text) {
+                await nativeWrite(text);
+                window.__iwVerifiedWrites.push(text);
+            },
+        });
+    });
+    try {
+        await act(section.getByRole('button', { name: 'Share', exact: true }));
+        const success = p.getByText('Link copied.', { exact: true });
+        const failure = p.getByText('Could not share this link.', { exact: true });
+        await success.or(failure).waitFor();
+        assert(await success.isVisible(), 'Share must confirm a successful native clipboard write');
+        const written = await p.evaluate(() => window.__iwVerifiedWrites);
+        assert.deepEqual(written, [expectedURL], 'Share must write the exact canonical URL once. ' +
+            JSON.stringify({expected: expectedURL, written}));
+        check(true, message);
+    } finally {
+        await p.evaluate(() => {
+            delete navigator.share;
+            delete navigator.clipboard.writeText;
+            delete window.__iwVerifiedWrites;
+        });
+    }
+}
+
 async function login(a, phone = false) {
     await label('Email or phone number').fill(phone ? a.phone : a.email);
     await p.locator('input[aria-label="Password"]').fill(a.pwd);
@@ -81,7 +165,6 @@ async function login(a, phone = false) {
     await p.waitForURL(url => url.pathname != '/auth');
 }
 async function test() {
-    const engine = process.env.IW_BROWSER || 'chromium';
     assert(['chromium', 'firefox', 'webkit'].includes(engine), 'unsupported Playwright browser');
     browser = await playwright[engine].launch({ headless: true });
     ctx = await browser.newContext({ viewport: { width: narrow ? 360 : 1440, height: narrow ? 800 : 960 }, hasTouch: mode === 'touch', isMobile: mode === 'touch', reducedMotion: mode === 'touch' ? 'reduce' : 'no-preference' });
@@ -386,11 +469,14 @@ async function test() {
             await click("More chart data");
             check(await p.locator('.sports-table tbody tr').count() >= 40, 'expanded chart table');
             await click('Squads');
-            await act(link("Roster 01"));
-            await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-            await click("Share");
-            await p.getByText('Link copied.').waitFor();
-            check((await p.evaluate(() => navigator.clipboard.readText())).includes('/player_stats/'), 'player copy');
+            const profileLink = link('Roster 01');
+            const profilePath = await profileLink.getAttribute('href');
+            assert(profilePath?.startsWith('/player_stats/'));
+            await act(profileLink);
+            // History can change while React still displays the match page's Share button.
+            const profile = p.locator('.career-hero');
+            await profile.getByRole('heading', {name: 'Roster 01', exact: true}).waitFor();
+            await assertCopiedShareURL(profilePath, 'player copy', profile);
             report('error links');
             await act(p.locator('.product-breadcrumb a'));
             await goto('/player_stats/' + crypto.randomUUID());
@@ -804,18 +890,54 @@ async function test() {
         return;
     }
     if (mode === 'chaos') {
+        async function injectDeliveryAbort({ phase, runs, forward }) {
+            const original = api + '/scoring/ball';
+            const id = crypto.randomUUID();
+            const url = original + '?iw_chaos_fault=' + id;
+            const fault = { id, url, phase, aborted: false, upstreamStatus: null };
+            chaos.faults.push(fault);
+            await p.route(candidate => candidate.href === url, async route => {
+                const request = route.request();
+                assert.equal(request.method(), 'POST');
+                assert.equal(request.postDataJSON().runs_from_bat, runs);
+                faultForRequest.set(request, id);
+                if (forward) fault.upstreamStatus = await forward(route);
+                await route.abort('failed');
+                fault.aborted = true;
+            }, { times: 1 });
+            // The one-shot query marker lets a browser console message identify
+            // this abort without exempting later requests to the same endpoint.
+            await p.evaluate(({ original, url }) => {
+                const prototype = XMLHttpRequest.prototype;
+                const open = prototype.open;
+                prototype.open = function (method, target, ...args) {
+                    if (method.toUpperCase() === 'POST' && String(target) === original) {
+                        prototype.open = open;
+                        return open.call(this, method, url, ...args);
+                    }
+                    return open.call(this, method, target, ...args);
+                };
+            }, { original, url });
+        }
+
         report('uncertain delivery: response lost after commit');
         const serverURL = r => r.request().url().replace('127.0.0.1:18082', process.env.AUDIT_ADDR);
         const endpoint = '**/scoring/ball';
         let writes = 0;
-        await p.route(endpoint, async (r) => { writes++; const response = await r.fetch({ url: serverURL(r) }); assert.equal(response.status(), 200); await r.abort('failed'); }, { times: 1 });
+        await injectDeliveryAbort({ phase: 'after-server-200', runs: 4, forward: async r => {
+            writes++;
+            const response = await r.fetch({ url: serverURL(r) });
+            assert.equal(response.status(), 200);
+            return response.status();
+        }});
         await click("4 runs");
         await btn('Check delivery').waitFor();
         await p.reload();
         await click("Check delivery");
         await assertScore(4, 0, "0.1");
         check(writes === 1, 'lost response reconciles from receipt after reload');
-        await p.route(endpoint, r => r.abort('failed'), { times: 1 });
+        report('uncertain delivery: request dropped before forwarding');
+        await injectDeliveryAbort({ phase: 'before-forwarding', runs: 0 });
         await click("Dot ball");
         await click("Check delivery");
         await p.getByText(/no receipt yet/).waitFor();
@@ -947,10 +1069,7 @@ async function test() {
     await act(btn("Show chart data").first());
     await click("Hide chart data");
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'analytics width');
-    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-    await click("Share");
-    await p.getByText('Link copied.', { exact: true }).waitFor();
-    check((await p.evaluate(() => navigator.clipboard.readText())).endsWith(matchID), 'match copy');
+    await assertCopiedShareURL('/match/' + matchID, 'match copy');
     await act(btn("Dismiss notification").first());
     await tab("Overview");
     report("player profile and charts");
@@ -1027,7 +1146,20 @@ async function test() {
     check(true, 'completed browser workflow');
 }
 test().catch(e => { fail++; console.error('Failed at', step, e.name, e.name === 'TimeoutError' ? e.message.split('\n').slice(0, 18).join(' ') : e.message.split('\n')[0], e.stack?.split('\n').filter(s => s.includes('browser.cjs')).slice(0, 3)); }).finally(async () => {
+    await Promise.all(consoleReads);
+    const result = mode === 'chaos' ? require('./chaos-diagnostics.cjs').classifyChaos(engine, chaos) : null;
+    if (result) {
+        // Do not include request headers or bodies in the browser evidence.
+        const diagnostics = JSON.stringify({
+            faults: chaos.faults, network: chaos.network, console: chaos.consoleMessages,
+            pageErrors: chaos.pageErrors, result,
+        }).replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted token]');
+        console.log('Chaos diagnostics: ' + diagnostics);
+    }
     console.log(JSON.stringify({ fail, errors, logs: [...new Set(logs)].slice(0, 10), net: net.filter(x => !x[1].includes('ABORTED')).slice(0, 8), cancelled: net.filter(x => x[1].includes('ABORTED')).length, calls: track.length, bad: track.filter(x => x[2] >= 400).slice(-12), last: track.slice(-3) }));
     await browser?.close();
-    process.exit(fail || errors.length || logs.includes("error") ? 1 : 0);
+    const diagnosticFailure = result
+        ? !result.verifiedAbortPair || result.failures.length > 0 || result.unexpectedConsole.length > 0
+        : logs.includes("error");
+    process.exit(fail || errors.length || diagnosticFailure ? 1 : 0);
 });
