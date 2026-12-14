@@ -43,7 +43,7 @@ export function SelectContent({
       <SelectPrimitive.Content
         position={position}
         sideOffset={sideOffset}
-        className={cn("z-[95] min-w-(--radix-select-trigger-width) max-w-[min(90vw,24rem)] max-h-(--radix-select-content-available-height) overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-[var(--shadow-floating)]", className)}
+        className={cn("z-[110] min-w-(--radix-select-trigger-width) max-w-[min(90vw,24rem)] max-h-(--radix-select-content-available-height) overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-[var(--shadow-floating)]", className)}
         {...props}
       >
         <SelectScrollUpButton />

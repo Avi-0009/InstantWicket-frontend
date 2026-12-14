@@ -1,0 +1,86 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+
+	"github.com/Avi-0009/InstantWicket-backend/database"
+	"github.com/Avi-0009/InstantWicket-backend/internal/emailauth"
+	"github.com/Avi-0009/InstantWicket-backend/utils"
+	"github.com/gin-gonic/gin"
+)
+
+func TestLocalBrowser(t *testing.T) {
+	db, m := isolatedAuthDB(t)
+	if err := m.Up(); err != nil {
+		t.Fatal(err)
+	}
+	database.DB = db
+	key := make([]byte, 64)
+	rand.Read(key)
+	if err := utils.InitJWT(hex.EncodeToString(key[:32])); err != nil {
+		t.Fatal(err)
+	}
+	if err := emailauth.ConfigurePolicy(t.Context(), db, true); err != nil {
+		t.Fatal(err)
+	}
+	_, err := db.Exec("WITH a AS (INSERT INTO users(name,phone_no,password) SELECT 'Roster '||lpad(x::text,2,'0'), (7000000000+x)::text,'guest_account' FROM generate_series(1,34) x RETURNING id) INSERT INTO player_stats(user_id) SELECT id FROM a")
+	if err != nil {
+		t.Fatal("fixture init failed")
+	}
+	fake := make(fakeMail, 30)
+	s, err := emailauth.New(t.Context(), db, emailauth.Config{Key: key[32:], Expiry: 10 * time.Minute, Cooldown: time.Minute, MaxAttempts: 5}, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gin.DefaultWriter = io.Discard
+	t.Setenv("CORS_ORIGINS", "http://127.0.0.1:15182")
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: NewRuntimeServer(s), ReadHeaderTimeout: time.Second * 5}
+	// Drain polling requests before the fixture schema is removed.
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	go srv.Serve(ln)
+	cmd := exec.Command("node", "browser.cjs")
+	cmd.Dir = os.Getenv("IW_AUDIT")
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + os.TempDir(), "TMP=" + os.TempDir(), "Path=" + os.Getenv("Path"), "LOCALAPPDATA=" + os.Getenv("LOCALAPPDATA"), "USERPROFILE=" + os.Getenv("USERPROFILE"), "PW_CORE=" + os.Getenv("PW_CORE"), "CASE=" + os.Getenv("CASE"), "AUDIT_ADDR=" + ln.Addr().String()}
+	pipe, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	go func() {
+		for {
+			select {
+			case msg := <-fake:
+				if msg.Code != "" {
+					fmt.Fprintln(pipe, msg.Code)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	if err := cmd.Run(); err != nil {
+		t.Fatal("browser check failed")
+	}
+}

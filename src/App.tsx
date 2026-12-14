@@ -1,5 +1,5 @@
-import { Suspense, lazy } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Suspense, lazy, useLayoutEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigationType } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
 import Notifications from "@/components/common/Notifications";
 import RouteLoading from "@/components/common/RouteLoading";
@@ -29,10 +29,20 @@ const NotFoundFallback = () => (
   <main className="product-page not-found"><section className="product-board"><div className="product-kicker">InstantWicket · 404</div><h1>Off the pitch</h1><p>We could not find this page. Return to Matchday or pick up a live match.</p></section><div className="product-actions"><ProductLink to="/">Back to Matchday</ProductLink><ProductLink to="/matches">Browse matches</ProductLink></div></main>
 );
 
+function RoutePosition() {
+  const { pathname } = useLocation();
+  const action = useNavigationType();
+  useLayoutEffect(() => {
+    if (action !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname, action]);
+  return null;
+}
+
 const App = () => {
   return (
     <BrowserRouter>
       <MotionConfig reducedMotion="user">
+        <RoutePosition />
         <Notifications />
         <Suspense fallback={<RouteLoading />}>
           <Routes>

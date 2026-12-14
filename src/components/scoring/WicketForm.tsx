@@ -115,6 +115,7 @@ export const WicketForm = ({
           Dismissal
         </div>
         <button
+          aria-label="Close wicket form"
           onClick={onCancel}
           className="p-1.5 bg-background border border-border rounded-full text-muted-foreground hover:text-foreground transition-colors"
         >

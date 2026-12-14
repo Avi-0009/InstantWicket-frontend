@@ -40,6 +40,8 @@ export const useCreateMatch = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: async (payload: CreateMatchPayload) => {
       // Zod will now correctly validate the array of objects!
       const validatedPayload = createMatchSchema.parse(payload);

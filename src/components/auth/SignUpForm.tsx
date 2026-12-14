@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Register } from "@/Api/Auth";
@@ -19,6 +19,9 @@ export default function SignUpForm({ isSignUp, setIsSignUp, emailEnabled, ready,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const registration = useRef<symbol | null>(null);
+  useLayoutEffect(() => () => { registration.current = null; }, [isSignUp]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !ready) return;
@@ -35,14 +38,18 @@ export default function SignUpForm({ isSignUp, setIsSignUp, emailEnabled, ready,
     const invalid = emailEnabled ? validateNewPassword(password, String(fields.get("confirm")))
       : password.length < 6 || password.length > 16 ? "Use a password between 6 and 16 characters." : "";
     if (invalid) { setError(invalid); return; }
+    const attempt = Symbol();
+    registration.current = attempt;
     setBusy(true);
     try {
       if (emailEnabled) {
         const challenge = await registerSecure({ name, phone_no: phone, email: String(fields.get("email")).trim(), password });
+        if (registration.current !== attempt) return;
         form.reset();
         onFlow(issuedCode(challenge, "registration"));
       } else {
         await Register(name, phone, password);
+        if (registration.current !== attempt) return;
         form.reset();
         setIsSignUp(false);
         notify.success("Account created. You can now sign in.");
@@ -52,7 +59,7 @@ export default function SignUpForm({ isSignUp, setIsSignUp, emailEnabled, ready,
     } finally { setBusy(false); }
   }
 
-  return <div className={`absolute inset-0 flex flex-col justify-center overflow-y-auto p-5 md:p-12 transition-all duration-500 ${isSignUp ? "opacity-100 visible scale-100 delay-200" : "opacity-0 invisible scale-95"}`}>
+  return <div inert={!isSignUp} className={`absolute inset-0 flex flex-col justify-center overflow-y-auto p-5 md:p-12 transition-all duration-500 ${isSignUp ? "opacity-100 visible scale-100 delay-200" : "opacity-0 invisible scale-95"}`}>
     <header className="mb-3 text-center md:text-left"><h1 className="text-2xl font-bold tracking-tight">Create Account</h1>
       <p className="text-sm text-muted-foreground">{emailEnabled ? "Verify an email to activate your cricket profile." : "Join InstantWicket to score and follow matches."}</p></header>
     <form className="product-form" onSubmit={submit} aria-busy={busy}>
@@ -60,7 +67,7 @@ export default function SignUpForm({ isSignUp, setIsSignUp, emailEnabled, ready,
       {emailEnabled && <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254}/></label>}
       <label>Phone number<input name="phone" type="tel" autoComplete="tel" inputMode="numeric" pattern="[1-9][0-9]{9}" required maxLength={10}/></label>
       <label>Password<span className="relative"><input name="password" type={passwordVisible ? "text" : "password"} autoComplete="new-password"
-        maxLength={emailEnabled ? 72 : 16} required className="pr-10!"/>
+        disabled={!ready} maxLength={emailEnabled ? 72 : 16} required className="pr-10!"/>
         <button type="button" onClick={() => setPasswordVisible(!passwordVisible)} aria-label={passwordVisible ? "Hide password" : "Show password"}
           className="absolute inset-y-0 right-1 px-3">{passwordVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>
       {emailEnabled && <label>Confirm password<input name="confirm" type="password" autoComplete="new-password" maxLength={72} required/></label>}

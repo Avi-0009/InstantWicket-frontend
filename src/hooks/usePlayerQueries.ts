@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../Api/Auth";
 import type {
   PlayerMatchSummary,
@@ -136,4 +136,16 @@ export const usePlayerHistory = (playerId: string | undefined, limit = 12) =>
     staleTime: 30_000,
   });
 
-export const useAddGuest = () => useMutation({ mutationFn: addGuestApi });
+export function useAddGuest() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: addGuestApi,
+    networkMode: "always",
+    retry: false,
+    onSuccess: () => {
+      for (const key of ["setup-player-search", "searchPlayerStats", "allPlayerStats"]) {
+        void client.invalidateQueries({ queryKey: [key] });
+      }
+    },
+  });
+}

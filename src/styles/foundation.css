@@ -428,7 +428,7 @@
 
 .notice-stack {
   position: fixed;
-  z-index: 100;
+  z-index: 70;
   top: calc(0.7rem + env(safe-area-inset-top, 0px));
   left: 50%;
   translate: -50% 0;
@@ -455,7 +455,7 @@
   background: var(--surface);
   color: var(--foreground);
   box-shadow: var(--shadow-floating);
-  pointer-events: auto;
+  pointer-events: none;
   animation: notice-enter var(--motion-enter) var(--motion-ease) both;
 }
 
@@ -465,7 +465,7 @@
 .notice-card[data-tone="loading"] { --notice-fill: var(--accent-soft); --notice-ink: var(--accent-ink); }
 .notice-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.45rem; background: var(--notice-fill); color: var(--notice-ink); }
 .notice-message { overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 625; line-height: 1.35; }
-.notice-dismiss { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.45rem; color: var(--muted-foreground); }
+.notice-dismiss { pointer-events: auto; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.45rem; color: var(--muted-foreground); }
 .notice-dismiss:hover { background: var(--muted); color: var(--foreground); }
 
 @media (max-width: 47.999rem) {

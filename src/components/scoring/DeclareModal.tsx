@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 
 interface DeclareModalProps {
   isOpen: boolean;
+  busy: boolean;
   score: number;
   wickets: number;
   overs: number;
@@ -12,7 +13,7 @@ interface DeclareModalProps {
   onCancel: () => void;
 }
 
-export function DeclareModal({ isOpen, score, wickets, overs, onConfirm, onCancel }: DeclareModalProps) {
+export function DeclareModal({ isOpen, busy, score, wickets, overs, onConfirm, onCancel }: DeclareModalProps) {
   const previousFocus = useRef<HTMLElement | null>(null);
 
   return (
@@ -45,7 +46,7 @@ export function DeclareModal({ isOpen, score, wickets, overs, onConfirm, onCance
           </dl>
           <div className="flex justify-end gap-2">
             <AlertDialog.Cancel asChild><Button variant="outline">Cancel</Button></AlertDialog.Cancel>
-            <Button variant="destructive" onClick={onConfirm}>End innings</Button>
+            <Button disabled={busy} variant="destructive" onClick={onConfirm}>End innings</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Portal>

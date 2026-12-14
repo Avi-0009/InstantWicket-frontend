@@ -9,6 +9,15 @@
   --mobile-nav-space: calc(5.6rem + env(safe-area-inset-bottom, 0px));
 }
 
+html:has(.court-shell) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+}
+@media (max-width: 47.999rem) {
+  html:has(.court-shell) {
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .court-header {
   position: sticky;
   top: 0;

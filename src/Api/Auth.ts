@@ -1,4 +1,5 @@
 import axios from "axios";
+import { notify } from "../lib/notifications";
 import { useAuthStore } from "../store/useAuthStore";
 
 const baseURL = import.meta.env.VITE_Api;
@@ -34,14 +35,11 @@ api.interceptors.response.use(
     // this the stale token sat in localStorage and every subsequent request
     // failed silently until the user cleared storage by hand.
     if (error?.response?.status === 401) {
-      const { isAuthenticated, logout } = useAuthStore.getState();
-      if (isAuthenticated) {
+      const { isAuthenticated, logout, token } = useAuthStore.getState();
+      // Only the credential that actually failed may end a session.
+      if (isAuthenticated && token && error.config?.headers?.Authorization === `Bearer ${token}`) {
         logout();
-        // Full navigation, since interceptors live outside the router.
-        if (window.location.pathname !== "/auth") {
-          const next = window.location.pathname + window.location.search;
-          window.location.assign("/auth?" + new URLSearchParams({ expired: "1", next }));
-        }
+        notify.warning("Your session expired. Please sign in again.");
       }
     }
     return Promise.reject(error);
@@ -66,7 +64,20 @@ export const Register = async (
   return response.data;
 };
 
-export const Logout = async () => {
-  const response = await api.post("/auth/logout");
-  return response.data;
+// Capture only the outgoing session. Let revocation finish across a page unload.
+export const Logout = async (token: string) => {
+  if (!baseURL) throw new Error("Missing API URL");
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(baseURL.replace(/\/$/, "") + "/auth/logout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+      keepalive: true,
+    });
+    if (!response.ok && response.status !== 401) throw new Error("Logout failed");
+  } finally {
+    clearTimeout(deadline);
+  }
 };

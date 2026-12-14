@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Phone,
   Lock,
@@ -73,6 +73,10 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
     setLoginPhone(val);
   };
 
+  // Navigating away or switching forms cancels the intent to sign in.
+  const loginAttempt = useRef<symbol | null>(null);
+  useLayoutEffect(() => () => { loginAttempt.current = null; }, [isSignUp]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError("");
@@ -89,9 +93,13 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
       return;
     }
 
+    const attempt = Symbol();
+    loginAttempt.current = attempt;
+    const previousToken = useAuthStore.getState().token;
     try {
       setIsLoggingIn(true);
       const data: AuthSession = emailEnabled ? await loginSecure(identifier, loginPassword) : await Login(identifier, loginPassword);
+      if (attempt !== loginAttempt.current || previousToken !== useAuthStore.getState().token) return;
       setLoginPassword("");
       login(
         {
@@ -108,6 +116,7 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
       notify.success("Logged in successfully!");
       navigate(authReturnPath(searchParams.get("next")), { replace: true });
     } catch (err) {
+      if (attempt !== loginAttempt.current) return;
       setLoginError(isAxiosError(err) && err.response?.status === 401 ? "Invalid credentials or too many attempts." : getApiError(err, "Could not sign in."));
       notify.error("Failed to login, Please try again!");
     } finally {
@@ -118,6 +127,7 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
   if (isForgotMode) {
     return (
       <div
+        inert={isSignUp}
         className={`absolute top-0 left-0 w-full h-full flex flex-col justify-center p-8 md:p-12 transition-all duration-500 ${
           isSignUp
             ? "opacity-0 invisible scale-95"
@@ -149,7 +159,8 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
   // ---------------------------------------------------------------------------
   return (
     <div
-      className={`absolute top-0 left-0 w-full h-full flex flex-col justify-center p-8 md:p-12 transition-all duration-500 ${
+      inert={isSignUp}
+        className={`absolute top-0 left-0 w-full h-full flex flex-col justify-center p-8 md:p-12 transition-all duration-500 ${
         isSignUp
           ? "opacity-0 invisible scale-95"
           : "opacity-100 visible scale-100 delay-200"
@@ -171,6 +182,7 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
           <input
             type={emailEnabled ? "text" : "tel"}
                 autoComplete="username"
+            disabled={!ready}
             required
             value={loginPhone}
             onChange={handlePhoneChange}
@@ -186,7 +198,9 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
           <input
             type={showLoginPassword ? "text" : "password"}
             required
-            maxLength={16} // 🔥 Hardware limit
+            autoComplete="current-password"
+            disabled={!ready}
+            maxLength={emailEnabled ? 72 : 16}
             value={loginPassword}
             onChange={(e) => setLoginPassword(e.target.value)}
             aria-label="Password"
@@ -195,8 +209,9 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
           />
           <button
             type="button"
+            aria-label={showLoginPassword ? "Hide password" : "Show password"}
             onClick={() => setShowLoginPassword(!showLoginPassword)}
-            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus:outline-none"
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
           >
             {showLoginPassword ? (
               <EyeOff className="w-4 h-4" />
@@ -219,7 +234,7 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
           disabled={!ready || isLoggingIn}
           className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-11 w-full mt-2"
         >
-          {isLoggingIn ? "Signing In..." : "Sign In"}{" "}
+          {isLoggingIn ? "Signing In..." : !ready ? "Waiting for sign-in…" : "Sign In"}{" "}
           <ArrowRight className="w-4 h-4 ml-2" />
         </button>
       </form>
@@ -228,6 +243,7 @@ const LoginForm = ({ isSignUp, setIsSignUp, emailEnabled, ready, onFlow }: Login
       <div className="mt-6 flex justify-center">
         <button
           type="button"
+          disabled={!ready || isLoggingIn}
           onClick={() => { if (emailEnabled) onFlow({ step: "request" }); else setIsForgotMode(true); }}
           className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors hover:underline underline-offset-4"
         >

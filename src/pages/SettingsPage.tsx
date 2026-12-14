@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Dialog } from "radix-ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEmailAuth } from "@/Api/EmailAuth";
 import type { AuthSession } from "@/Api/EmailAuth";
 import { ChevronRight, CircleUserRound, LogOut, Shield, X } from "lucide-react";
@@ -19,6 +19,7 @@ const bowling = ["None", "Right Arm Fast", "Right Arm Medium", "Right Arm Offbre
 
 export default function SettingsPage() {
   const { user, setUser, logout } = useAuthStore();
+  const client = useQueryClient();
   const profile = usePlayerStats(user?.id);
   const emailAuth = useEmailAuth();
   const ownAccount = useQuery({
@@ -44,16 +45,25 @@ export default function SettingsPage() {
     setBusy(true);
     try {
       await notify.track(() => api.put("/auth/profile", payload), { id: "save-profile", loading: "Saving your details…", success: "Profile updated.", error: "Could not update your profile." });
+      if (useAuthStore.getState().user?.id !== user.id) return;
       setUser({ ...user, ...payload });
-      await profile.refetch();
+      for (const key of ["authAccount", "playerStats", "allPlayerStats", "searchPlayerStats", "setup-player-search"]) {
+        void client.invalidateQueries({ queryKey: [key] });
+      }
       setEditing(false);
     } catch { /* the notification describes the error */ } finally { setBusy(false); }
   }
   async function signOut() {
     if (leaving) return;
+    const signingOut = useAuthStore.getState().token;
     setLeaving(true);
-    try { await Logout(); } catch { notify.error("The server could not confirm sign-out."); }
-    finally { logout(); navigate("/auth", { replace: true }); }
+    // Clear persisted access in this event, even if the page immediately reloads.
+    navigate("/auth", { replace: true });
+    logout();
+    if (signingOut) {
+      try { await Logout(signingOut); }
+      catch { notify.error("Signed out locally. The server could not confirm sign-out."); }
+    }
   }
   return <main className="product-page settings-product">
     <ProductHeading section="Clubhouse" title="Settings" description="Your account and how InstantWicket looks on this device." action={<ProductLink to="/profile">Cricket profile</ProductLink>}/>
@@ -65,13 +75,15 @@ export default function SettingsPage() {
             <Dialog.Portal><Dialog.Overlay className="product-overlay"/><Dialog.Content className="product-dialog">
               <Dialog.Title>Edit profile</Dialog.Title><Dialog.Description>These changes update your cricket profile. Your phone number stays in your account.</Dialog.Description>
               <Dialog.Close asChild><button type="button" className="product-dialog-close" aria-label="Close editor" disabled={busy}><X size={20}/></button></Dialog.Close>
-              <form key={styles?.id ?? "account"} className="product-form" onSubmit={save}>
+              {!styles ? profile.isError ? <button className="product-button" onClick={() => void profile.refetch()}>Retry loading profile</button>
+                : <p role="status">{profile.isPaused ? "Offline. Reconnect to edit your profile." : "Loading playing styles…"}</p>
+                : <form key={styles.id} className="product-form" onSubmit={save}>
                 <label>Name<input name="name" required maxLength={60} defaultValue={user?.name}/></label>
                 <label>Phone number<input name="phone" type="tel" autoComplete="tel" pattern="[1-9][0-9]{9}" required defaultValue={phone}/></label>
                 <label>Batting style<select name="batting" defaultValue={styles?.batting_style || user?.batting_style || ""}><option value="">Not set</option>{styles?.batting_style && !batting.includes(styles.batting_style) && <option>{styles.batting_style}</option>}{batting.map((s) => <option key={s}>{s}</option>)}</select></label>
                 <label>Bowling style<select name="bowling" defaultValue={styles?.bowling_style || user?.bowling_style || ""}><option value="">Not set</option>{styles?.bowling_style && !bowling.includes(styles.bowling_style) && <option>{styles.bowling_style}</option>}{bowling.map((s) => <option key={s}>{s}</option>)}</select></label>
                 <button className="product-button product-button--primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
-              </form>
+              </form>}
             </Dialog.Content></Dialog.Portal>
           </Dialog.Root>
           {emailAuth.data && <div className="settings-row"><Shield aria-hidden="true"/><span><strong>Verified email</strong><small className="break-all">{ownAccount.isError ? "Could not load verification status" : ownAccount.data?.email_verified_at ? ownAccount.data.email : ownAccount.isPending ? "Loading account…" : "Email verification required"}</small></span></div>}
