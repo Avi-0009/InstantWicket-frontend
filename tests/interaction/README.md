@@ -14,7 +14,7 @@ In a second window set PW_CORE to the absolute directory of the installed playwr
 
 ```powershell
 Set-Location D:\InstantWicket\InstantWicket-frontend
-foreach ($case in 'desktop','touch','race','chaos','long','pages','keys','edge','away','faults') {
+foreach ($case in 'desktop','touch','race','chaos','long','pages','keys','edge','away','faults','wickets','expiry') {
   node tests/interaction/run.cjs D:\InstantWicket\Backend-Source-Publication\repo $case
   if ($LASTEXITCODE) { throw "Failed case $case" }
 }
@@ -27,5 +27,9 @@ The launcher overlays a Go test file into the server package for one test invoca
 - long and pages cover pagination, lost match creation responses, public and unassigned access, and fallback links.
 - keys covers keyboard, layout and resend. edge exercises errors, an advanced browser clock and empty states.
 - away changes navigation while login is pending. faults injects HTTP errors and network loss.
+- wickets submits every supported dismissal type, checks the permanent delivery and scorecard, selects and plays the next batter, then undoes both deliveries. It also checks retired hurt, return and the retirement undo boundary.
+- expiry checks a short-lived JWT against the real clock and ages a distinct PostgreSQL session through a loopback-only fixture. Both paths verify protected-route recovery after sign-in.
+
+Set IW_BROWSER to firefox or webkit to use a matching Playwright browser installation. It defaults to chromium. Windows WebKit results apply to that Playwright build. Native Safari requires a separate run on Apple hardware.
 
 Checks use Playwright's normal actionability and condition waits. Negative cases deliberately cause rejected HTTP requests and browser network errors. Inspect the final diagnostic summary alongside assertions. Tests never force clicks or retry whole cases automatically.

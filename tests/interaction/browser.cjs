@@ -1,5 +1,5 @@
 // Runs only under the disposable Go test overlay. No shared credentials or storage state.
-const { chromium } = require(process.env.PW_CORE), assert = require('node:assert/strict'), crypto = require("node:crypto");
+const playwright = require(process.env.PW_CORE), assert = require('node:assert/strict'), crypto = require("node:crypto");
 assert.match(process.env.AUDIT_ADDR, /^127\.0\.0\.1:\d+$/);
 const inbox = require("node:readline").createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const origin = "http://127.0.0.1:15182", api = "http://127.0.0.1:18082/v1";
@@ -81,11 +81,52 @@ async function login(a, phone = false) {
     await p.waitForURL(url => url.pathname != '/auth');
 }
 async function test() {
-    browser = await chromium.launch({ headless: true });
+    const engine = process.env.IW_BROWSER || 'chromium';
+    assert(['chromium', 'firefox', 'webkit'].includes(engine), 'unsupported Playwright browser');
+    browser = await playwright[engine].launch({ headless: true });
     ctx = await browser.newContext({ viewport: { width: narrow ? 360 : 1440, height: narrow ? 800 : 960 }, hasTouch: mode === 'touch', isMobile: mode === 'touch', reducedMotion: mode === 'touch' ? 'reduce' : 'no-preference' });
     await ctx.route('**/*', r => r.request().url().startsWith(api + '/') ? r.continue({ url: r.request().url().replace('127.0.0.1:18082', process.env.AUDIT_ADDR) }) : /^(http:\/\/127\.0\.0\.1:15182\/|data:|blob:)/.test(r.request().url()) ? r.continue() : r.abort());
     p = await ctx.newPage();
     watch(p);
+    if (mode === 'expiry') {
+        await register(host);
+        const server = 'http://' + process.env.AUDIT_ADDR + '/v1';
+        const currentToken = () => p.evaluate(() => JSON.parse(localStorage.getItem('instantwicket-auth')).state.token);
+        const authorized = (token, path, method = 'GET') =>
+            fetch(server + path, { method, headers: { Authorization: 'Bearer ' + token } });
+        const current = await currentToken();
+        assert.equal((await authorized(current, '/auth/profile')).status, 200);
+        const result = await authorized(current, '/__audit/session?expiry=jwt', 'POST');
+        assert.equal(result.status, 200);
+        const short = (await result.json()).token;
+        assert.equal((await authorized(short, '/auth/profile')).status, 200, 'short-lived token initially works');
+        await p.evaluate(token => {
+            const key = 'instantwicket-auth';
+            const account = JSON.parse(localStorage.getItem(key));
+            account.state.token = token;
+            localStorage.setItem(key, JSON.stringify(account));
+        }, short);
+        await p.reload();
+        await p.getByText('Choose a format').waitFor();
+        await p.waitForURL(url => url.pathname === '/auth' && url.searchParams.get('next') === '/new-match', { timeout: 12000 });
+        assert(!(await currentToken()), 'expired browser session should clear');
+        assert.equal((await authorized(short, '/auth/profile')).status, 401);
+        check(true, 'JWT expires on the real clock and protected route redirects');
+        await login(host);
+        await p.getByText('Choose a format').waitFor();
+        const session = await currentToken();
+        assert.equal((await authorized(session, '/auth/profile')).status, 200);
+        assert.equal((await authorized(session, '/__audit/session?expiry=database', 'POST')).status, 204);
+        assert.equal((await authorized(session, '/auth/profile')).status, 401);
+        await goto('/settings');
+        await p.waitForURL(url => url.pathname === '/auth' && url.searchParams.get('next') === '/settings');
+        assert(!(await currentToken()), 'expired browser session should clear');
+        await login(host);
+        await p.getByRole('heading', { name: 'Settings' }).waitFor();
+        assert.equal((await authorized(await currentToken(), '/auth/profile')).status, 200);
+        check(true, 'expired PostgreSQL session rejected and re-login restores the requested page');
+        return;
+    }
     if (mode === 'keys') {
         report('narrow, tablet and keyboard');
         for (const width of [320, 393, 430, 768, 1024, 1440]) {
@@ -463,7 +504,7 @@ async function test() {
         p = firstPage;
         await register(host);
     }
-    else if (mode === 'chaos') {
+    else if (['chaos', 'wickets'].includes(mode)) {
         await register(host);
     }
     else {
@@ -572,6 +613,7 @@ async function test() {
     await click("Assign to both");
     await p.getByLabel('Captain').first().selectOption({ label: 'Roster 01' });
     await p.getByLabel('Wicketkeeper').first().selectOption({ label: 'Roster 02' });
+    if (mode === 'wickets') await p.getByLabel('Wicketkeeper').last().selectOption({ label: 'Roster 05' });
     await search.fill('New Cricket');
     await p.getByText("No matching players.").waitFor();
     await click("Add a guest player");
@@ -631,6 +673,116 @@ async function test() {
         await wait(([s, b]) => document.querySelector('.score-board-main strong')?.textContent === s && document.querySelector('.score-board-main span')?.textContent.startsWith(b + ' /') && document.querySelector('.score-toolbar [data-synced=true]'), [runs + '/' + w, balls]);
     };
     const run = async (title, r, w, b) => { await click(title); await assertScore(r, w, b); };
+    if (mode === 'wickets') {
+        report("dismissal types, next batter and undo");
+        const livePath = '/scoring/live/' + matchID;
+        const read = async path => {
+            const result = await fetch('http://' + process.env.AUDIT_ADDR + '/v1' + path);
+            assert.equal(result.status, 200, path);
+            return result.json();
+        };
+        const first = await read(livePath);
+        const readCard = async () => (await read('/scoring/scorecard/' + matchID)).scorecard;
+        const roster = await readCard();
+        const id = n => roster.find(row => row.player_name === player(n)).player_id;
+        const ledger = () => read('/scoring/deliveries/' + matchID + '?innings_id=' + first.innings_id);
+        const cases = [
+            { label: 'Bowled', kind: 'bowled', credit: true },
+            { label: 'Caught', kind: 'caught', credit: true, fielder: 5, stat: 'catches' },
+            { label: 'Caught & bowled', kind: 'caught_and_bowled', credit: true, automatic: 4 },
+            { label: 'LBW', kind: 'lbw', credit: true },
+            { label: 'Stumped', kind: 'stumped', credit: true, fielder: 5, stat: 'stumpings', wide: true },
+            { label: 'Hit Wicket', kind: 'hit_wicket', credit: true },
+            { label: 'Run Out', kind: 'run_out', credit: false, fielder: 5, stat: 'runouts', partner: true, runs: 2 },
+            { label: 'Run Out', kind: 'run_out', credit: false, fielder: 6, stat: 'runouts', runs: 0 },
+            { label: 'Obstructing the field', kind: 'obstructing_the_field', credit: false, runs: 1 },
+            { label: 'Obstructing the field', kind: 'obstructing_the_field', credit: false, partner: true, runs: 3 },
+        ];
+        const line = row => [
+            row.runs_scored, row.balls_played, row.is_out, row.runs_conceded,
+            row.wickets_taken, row.balls_bowled, row.catches, row.runouts, row.stumpings,
+        ];
+        for (const c of cases) {
+            report(c.label + (c.partner ? ' (non-striker)' : ' (striker)'));
+            if (c.wide) await click('Wide');
+            await click('Wicket');
+            const confirm = btn('Confirm Wicket');
+            assert(await confirm.isDisabled(), 'cannot confirm a blank dismissal');
+            await click(c.label);
+            assert.equal(await btn(c.label).getAttribute('aria-pressed'), 'true');
+            if (c.runs !== undefined) {
+                await click(c.partner ? 'Non-Striker' : 'Striker');
+                await click(c.runs ? String(c.runs) : 'Dot (0)');
+            }
+            if (c.fielder) {
+                assert(await confirm.isDisabled(), 'fielder required before submission');
+                await choose('Choose Fielder...', player(c.fielder));
+            }
+            assert(await confirm.isEnabled());
+            const writes = track.filter(([m, path]) => m === 'POST' && path === '/v1/scoring/ball').length;
+            await act(confirm);
+            const runs = c.wide ? 1 : c.runs ?? 0;
+            const balls = c.wide ? 0 : 1;
+            await assertScore(runs, 1, '0.' + balls);
+            assert.equal(track.filter(([m, path]) => m === 'POST' && path === '/v1/scoring/ball').length, writes + 1);
+            const data = await read(livePath);
+            const out = id(c.partner ? 2 : 1);
+            const vacant = Boolean(c.partner) === (runs % 2 !== 0) || c.wide ? 'Striker' : 'Non-striker';
+            assert.equal(data[vacant === 'Striker' ? 'striker_id' : 'non_striker_id'], null, 'correct crease is vacant');
+            assert.equal(data.legal_balls, balls);
+            const delivery = (await ledger()).deliveries[0];
+            assert.equal(delivery.dismissal, c.kind);
+            assert.equal(delivery.out_player_id, out);
+            assert.equal(delivery.fielder_id, c.fielder || c.automatic ? id(c.fielder ?? c.automatic) : null);
+            assert.equal(delivery.runs, runs);
+            assert.equal(delivery.wickets_after, 1);
+            assert.equal(delivery.legal_balls_after, balls);
+            const rows = await readCard();
+            const row = n => rows.find(r => r.player_id === id(n));
+            assert.deepEqual(line(row(1)), [c.wide ? 0 : runs, balls, !c.partner, 0, 0, 0, 0, 0, 0]);
+            assert.equal(row(2).is_out, Boolean(c.partner));
+            assert.deepEqual(line(row(4)), [0, 0, false, runs, Number(c.credit), balls, Number(Boolean(c.automatic)), 0, 0]);
+            if (c.fielder) assert.equal(row(c.fielder)[c.stat], 1);
+            const next = p.getByRole('combobox', { name: vacant, exact: true });
+            await act(next);
+            assert.equal(await p.getByRole('option', { name: player(c.partner ? 2 : 1), exact: true }).count(), 0);
+            await act(p.getByRole('option', { name: player(3), exact: true }));
+            await p.locator('.score-batters').getByText(player(3), {exact: true}).waitFor();
+            assert(await btn('Dot ball').isEnabled(), 'replacement enables next ball');
+            await run('Dot ball', runs, 1, '0.' + (balls + 1));
+            const resumed = await read(livePath);
+            assert.equal(resumed[vacant === 'Striker' ? 'striker_id' : 'non_striker_id'], id(3));
+            await run('Undo ball', runs, 1, '0.' + balls);
+            await run('Undo ball', 0, 0, '0.0');
+            const reset = await read(livePath);
+            assert.equal(reset.striker_id, id(1));
+            assert.equal(reset.non_striker_id, id(2));
+            assert.equal((await ledger()).deliveries.length, 0);
+            for (const r of await readCard()) assert.deepEqual(line(r), [0, 0, false, 0, 0, 0, 0, 0, 0]);
+            check(true, c.label + ' credited and undone correctly');
+        }
+        report("retired hurt safeguards");
+        await run('Dot ball', 0, 0, '0.1');
+        await controls();
+        await click('Retire batter');
+        await click('Retire ' + player(1));
+        await p.getByRole('dialog').waitFor({state: 'hidden'});
+        await assertScore(0, 0, '0.1');
+        assert.equal((await read(livePath)).striker_id, null);
+        assert.equal((await readCard()).find(r => r.player_id === id(1)).batting_status, 'Retired hurt');
+        const undo = p.waitForResponse(r => r.url().includes('/scoring/undo/'));
+        await click('Undo ball');
+        assert.equal((await undo).status(), 409);
+        await assertScore(0, 0, '0.1');
+        await controls();
+        await click('Return a retired batter');
+        await click('Return ' + player(1));
+        await p.getByRole('dialog').waitFor({state: 'hidden'});
+        await choose('Striker', player(1));
+        await run('Dot ball', 0, 0, '0.2');
+        check(true, 'retired hurt preserves wickets and undo cannot cross retirement');
+        return;
+    }
     if (mode === 'race') {
         report('two independent sessions');
         await umpPage.goto(scoreUrl);
@@ -874,7 +1026,7 @@ async function test() {
     await login(host, true);
     check(true, 'completed browser workflow');
 }
-test().catch(e => { fail++; console.error('Failed at', step, e.name, e.stack?.split('\n').filter(s => s.includes('browser.cjs')).slice(0, 3)); }).finally(async () => {
+test().catch(e => { fail++; console.error('Failed at', step, e.name, e.name === 'TimeoutError' ? e.message.split('\n').slice(0, 18).join(' ') : e.message.split('\n')[0], e.stack?.split('\n').filter(s => s.includes('browser.cjs')).slice(0, 3)); }).finally(async () => {
     console.log(JSON.stringify({ fail, errors, logs: [...new Set(logs)].slice(0, 10), net: net.filter(x => !x[1].includes('ABORTED')).slice(0, 8), cancelled: net.filter(x => x[1].includes('ABORTED')).length, calls: track.length, bad: track.filter(x => x[2] >= 400).slice(-12), last: track.slice(-3) }));
     await browser?.close();
     process.exit(fail || errors.length || logs.includes("error") ? 1 : 0);

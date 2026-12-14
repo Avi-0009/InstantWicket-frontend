@@ -5,7 +5,7 @@ const {tmpdir} = require('node:os');
 const {randomUUID} = require('node:crypto');
 
 const [, , backend, mode = 'desktop'] = process.argv;
-const modes = ['desktop', 'touch', 'keys', 'race', 'faults', 'away', 'chaos', 'long', 'pages', 'edge'];
+const modes = ['desktop', 'touch', 'keys', 'race', 'faults', 'away', 'chaos', 'long', 'pages', 'edge', 'wickets', 'expiry'];
 if (!backend || !modes.includes(mode) || !process.env.IW_AUTH_TEST_DSN || !process.env.PW_CORE) {
   throw Error('Set IW_AUTH_TEST_DSN and PW_CORE, then run node run.cjs <backend path> <case>');
 }
