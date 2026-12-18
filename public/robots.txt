@@ -1,0 +1,7 @@
+﻿User-agent: *
+Allow: /
+Disallow: /settings
+Disallow: /auth
+Disallow: /new-match
+
+Sitemap: https://instantwicket.vercel.app/sitemap.xml

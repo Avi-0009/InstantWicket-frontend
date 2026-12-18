@@ -2,24 +2,95 @@
 <html lang="en" data-theme="sport-editorial">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>InstantWicket</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+
+    <!-- Branding -->
+    <title>InstantWicket - Live Cricket Scoring & Analytics</title>
+    <link
+      rel="icon"
+      type="image/png"
+      href="/instantwicket-icon.png"
+    />
+    <link
+      rel="apple-touch-icon"
+      href="/instantwicket-icon.png"
+    />
+
+    <!-- Google Search Console -->
+    <meta
+      name="google-site-verification"
+      content="BFRzgfnheFU4R9PFGgD8URK1mzZndVHeb89H3FwUNU8"
+    />
+
+    <!-- Search Engine Optimization -->
+    <meta
+      name="description"
+      content="InstantWicket is a live cricket scoring and analytics platform. Create matches, score ball by ball, follow live scorecards and explore detailed player performance."
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Prakhar Sahu" />
+
+    <!-- Social Sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="InstantWicket" />
+    <meta
+      property="og:title"
+      content="InstantWicket - Live Cricket Scoring & Analytics"
+    />
+    <meta
+      property="og:description"
+      content="Create matches, score live cricket and explore advanced match and player analytics."
+    />
+    <meta
+      property="og:image"
+      content="https://instantwicket.vercel.app/instantwicket-icon.png"
+    />
+
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="InstantWicket - Live Cricket Scoring & Analytics"
+    />
+    <meta
+      name="twitter:description"
+      content="Live cricket scoring, match management and player analytics."
+    />
+    <meta
+      name="twitter:image"
+      content="https://instantwicket.vercel.app/instantwicket-icon.png"
+    />
+
     <script>
-      // Runs before the first paint. Keep legacy migration in sync with useThemeStore.
+      // Set the official homepage URL without overriding other routes.
+      if (window.location.pathname === "/") {
+        const canonical = document.createElement("link");
+        canonical.rel = "canonical";
+        canonical.href = "https://instantwicket.vercel.app/";
+        document.head.appendChild(canonical);
+      }
+
+      // Runs before the first paint.
+      // Keep legacy migration in sync with useThemeStore.
       try {
-        const stored = JSON.parse(localStorage.getItem("instantwicket-theme-storage"));
+        const stored = JSON.parse(
+          localStorage.getItem("instantwicket-theme-storage")
+        );
         const theme = stored?.state?.theme;
+
         if (theme === "dark" || theme === "midnight-stadium") {
           document.documentElement.dataset.theme = "midnight-stadium";
         } else if (theme === "volt-arena") {
           document.documentElement.dataset.theme = "volt-arena";
         }
       } catch {
-        // Sport Editorial is also the fallback when storage is unavailable.
+        // Sport Editorial is the fallback.
       }
     </script>
   </head>
+
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
